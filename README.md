@@ -1,36 +1,46 @@
-# 拾研复现项目
+# 拾研 · 可运行本地版
 
-拾研把转发来的资料收成可以追溯、查找和继续讨论的阅读档案。这里保留一份中文部署指南、可执行的离线核心示例和平台接入模板。
+把获准的网页、文档和转发线索变成可检索的阅读档案。支持原件和配图留存、待补和回执、版本化批注与议题证据。
 
-## 三分钟开始
+当前 `main` 包含从实际部署迁出的阅读端、入库、离线采集、备份及调度代码。`v0.1.0` 保留早期标准库复现示例，可从旧标签或运行 `python3 code/walkthrough.py` 查看。
 
-使用 Python 3.9+，无需安装第三方包。解压 ZIP 后进入项目根目录，运行以下命令。
+## 已经克隆过
+
+在现有副本先看状态。若有本地修改，先自行提交到工作分支或备份，再更新 `main`。以下步骤假定原仓库地址正确，且本地 `main` 没有分叉。
 
 ```sh
-python3 code/walkthrough.py
+git status --short --branch
+git remote -v
+git switch main
+git pull --ff-only origin main
+./shiyan setup
 ```
 
-预期看到“通过”，打开生成的 `demo-state/index.html` 查看原件、正文及配图。每次用新的演示目录，例如 `python3 code/walkthrough.py demo-state-second`。详见 [中文复现指南](guide.html)。
+## 首次安装
 
-## 用 Git 继续迭代
+运行环境是 macOS，Node.js 22.22+（22 LTS），Python 3.11（含 venv 与 pip），以及浏览器。依赖安装需要访问 npm 和 PyPI。可在执行 setup 时用 `PYTHON` 指定解释器绝对路径。导入在 macOS 的受限解码子进程中运行。
 
 ```sh
-git clone --branch main ./shiyan-v0.1.0.bundle shiyan
+git clone https://github.com/jiaojiao314/shiyan.git
 cd shiyan
-git switch --detach v0.1.0
-python3 code/walkthrough.py
+./shiyan setup
+mkdir -p "$HOME/.local/share"
+export SHIYAN_HOME="$HOME/.local/share/shiyan-library"
+./shiyan init
+./shiyan start
 ```
 
-继续开发时从该标签建分支，例如 `git switch -c docs/my-notes v0.1.0`。私有 GitHub 仓库的克隆权限按仓库授权办理。
+打开 [http://127.0.0.1:8787/](http://127.0.0.1:8787/)。如端口已用，运行 `PORT=8790 ./shiyan start` 并打开终端显示的地址。换终端时重新设置 `SHIYAN_HOME`。已有此版本数据库时运行 `./shiyan migrate` 后再启动，先停写备份。库位于源码目录外。保存退出用 Ctrl+C。
 
-## 现网与示例
+## 从样例到实际使用
 
-- 现网在 macOS 上接企微、快捷指令、系统监听、Orca 和本地拾研读写端，经历过固定时间补查、五分钟预检和通知即触发几次演进。
-- 离线示例用命令模拟通知和派发，使用新 SQLite 文件、虚构文章和手绘合成配图。可演示并发领取、补件版本、去重回执、正文搜索、批注和议题回溯。SQLite 表及 Python CLI 是为分享重新写的示例。
-- `config/` 是接入模板，部署人员需要填写本机路径，实现受控派发适配器，并选择自己的合规采集方式。这些模板不由离线演示加载。
+1. 打开首页的「收件箱」，把 [examples/starter.md](examples/starter.md) 从文件选择器导入。看到处理完成，打开条目，在搜索中查「排水时间」并跳到正文。
+2. 导入自己的 Markdown、TXT、带文本层的 PDF，或从有权访问的原页面保存包含配图的完整离线 HTML。打开详情检查正文、图片和原件下载。网页卡片缺原件时使用该条目的「指定补件」。
+3. 选中正文保存批注，并挂到新建或已有议题。再从议题打开证据，查看它对应的原版本与选段。
+4. 若需要离线分析，拿详情页路径的版本 ID 执行 `./shiyan editorial --revision VERSION_ID`。规则引擎给出带选段编号的分析草稿。
 
-## 贡献和发版
+[完整使用指南](GUIDE.md)包含三种导入方式、企微通知接线、补查与补件、模型扩展、回执恢复、备份及恢复。按本机配置可以只用浏览器和文件导入，每台机器的企微、快捷指令、Orca 地址及自动化身份须自行配置。
 
-改动集中在共享仓。提交前用合成样例验证，更新指南及 [变更记录](CHANGELOG.md)，审查新增文件和 Git 差异。保留失败原因、验证范围和替换条件，见 [经验记录](LESSONS.md)。用同一标签导出 ZIP 与 Git bundle。报告缺陷时提供匿名的最小重现。
+## 贡献与更新
 
-授权及公开许可证待定。分享权限由项目所有者决定。
+在独立分支迭代。用自己编写的合成材料复现，记录验证范围和升级注意事项，再更新 [变更记录](CHANGELOG.md)。个人数据、配置、真实收件记录和私有备份留在源码目录之外。公开许可证待定。

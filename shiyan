@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+umask 077
+project=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+action=${1:-help}
+if [ "$#" -gt 0 ]; then shift; fi
+case "$action" in
+ setup)
+  test "$(uname -s)" = Darwin && test -x /usr/bin/sandbox-exec || {
+   echo '当前导入环境要求 macOS 和系统沙箱工具。' >&2; exit 1;
+  }
+  node -e 'if (+process.versions.node.split(".")[0] < 22) process.exit(1)'
+  npm --prefix "$project/reader" ci --ignore-scripts --no-audit --no-fund
+  npm --prefix "$project/capture" ci --ignore-scripts --no-audit --no-fund
+  "${PYTHON:-python3.11}" -m venv "$project/capture/.venv"
+  "$project/capture/.venv/bin/python" -m pip install -r "$project/capture/requirements.txt"
+  exit ;;
+ help)
+  printf '%s\n' './shiyan setup | init | migrate | start | receive FILE | lookup | backup | doctor | restore DIR | export | editorial INPUT | signal ACTION'
+  exit ;;
+esac
+: "${SHIYAN_HOME:?请先设置 SHIYAN_HOME 为新建的绝对私有数据目录}"
+case "$SHIYAN_HOME" in /*) ;; *) echo '请提供绝对数据路径' >&2; exit 1;; esac
+export SHIYAN_HOME
+if [ "$action" = signal ]; then
+  exec "$project/capture/.venv/bin/python" -IB "$project/ops/signal.py" "$@"
+fi
+export SHIYAN_NODE
+SHIYAN_NODE=$(command -v node)
+export SHIYAN_CONVERT="$project/capture/convert"
+unset SHIYAN_GUARD SHIYAN_ALLOW_LAN_LISTEN NODE_PATH NODE_OPTIONS
+export NODE_OPTIONS="--require=\"$project/ops/loopback.cjs\""
+export ASTRO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1
+case "$action" in
+ init|restore|doctor|migrate) exec node "$project/ops/library.mjs" "$action" "$@" ;;
+ receive)
+  test "$#" -eq 1
+  case "$1" in /*) ;; *) set -- "$PWD/$1";; esac
+  cd "$project/reader"; exec node ./ingest.mjs receive "$@" ;;
+ lookup) cd "$project/reader"; exec node ./ingest.mjs lookup ;;
+ start) cd "$project/reader"; PORT=${PORT:-8787} exec node ./server.mjs ;;
+ backup) cd "$project/reader"; exec node ./archive.mjs backup ;;
+ export) cd "$project/reader"; exec node ./archive.mjs ;;
+ editorial)
+  exec node "$project/ops/editorial.mjs" "$@" ;;
+ *) echo '未知命令。运行 ./shiyan help 查看用法。' >&2; exit 2 ;;
+esac

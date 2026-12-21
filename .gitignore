@@ -11,3 +11,10 @@ __pycache__/
 .env
 .env.*
 .DS_Store
+
+# Local runtime, dependency installs and connector settings.
+node_modules/
+.venv/
+.astro/
+local-data/
+signal.local.json

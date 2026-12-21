@@ -1,0 +1,11 @@
+{
+  "zone": "Asia/Shanghai",
+  "fallback_times": ["08:00", "13:30", "22:00"],
+  "supplement_times": ["13:30", "22:00"],
+  "max_supplements_per_run": 3,
+  "supplement_budget_minutes": 10,
+  "orca": {
+    "cli": "/Applications/Orca.app/Contents/Resources/bin/orca",
+    "automation_id": "00000000-0000-0000-0000-000000000000"
+  }
+}

@@ -1,0 +1,228 @@
+---
+const {name,a,current,pending,resumeItems=[],today,Detail,Edition,cleanExcerpt,stories,jobs,drop,later,editorial,indexStatus}=Astro.props
+const stripMd=typeof cleanExcerpt==='function'?cleanExcerpt:(s=>String(s??''))
+const fmtMs=ms=>{
+ if(typeof ms!=='number'||!Number.isFinite(ms)||ms<0)return ''
+ const sec=Math.floor(ms/1000),m=Math.floor(sec/60),s=sec%60
+ return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')
+}
+const showEditorial=Boolean(editorial&&editorial.push&&(editorial.tier==='long'||editorial.tier==='brief'))
+const revSet=new Set((current||[]).map(x=>x.id))
+const refHref=evId=>{
+ const ev=editorial?.evidence?.[evId]
+ if(ev?.revision_id&&revSet.has(ev.revision_id))return '/'+ev.revision_id+'.html#block-'+encodeURIComponent(ev.block_id||'')
+ return null
+}
+const v3StateLabels={lead:'已收线索',stored:'已存原件 · 处理中',ready:'可完整阅读',need:'需补件'}
+const labels={index:'今天',archive:'往期',issues:'议题',search:'搜索',inbox:'收件箱'}
+const kinds={article:'文章',video:'视频',audio:'音频',pdf:'文档',text:'文字'}
+const days=[...new Set(current.filter(a=>a.complete).map(a=>a.date))].sort().reverse()
+const gaps=pending||current.filter(a=>!a.complete||a.grade==='partial')
+const homePendingHead=gaps.slice(0,4)
+const homePendingRest=gaps.slice(4,12)
+const shelf=current.filter(a=>!later||!a.read)
+const isFresh=a=>a.complete&&(a.date===today||a.receivedDate===today)
+const picks=[
+ ...current.filter(isFresh),
+ ...current.filter(a=>a.complete&&!a.read&&!isFresh(a)),
+ ...current.filter(a=>!a.complete&&a.legacy&&a.grade!=='partial'&&a.blocks.length),
+ ...current.filter(a=>a.complete&&a.read&&!isFresh(a))
+]
+const lead=stories?.find(s=>s.slot==='lead')
+const selected=lead&&current.find(a=>a.id===lead.article&&a.grade!=='partial'&&a.blocks.length)
+const lines={queued:'正在接件 · 刷新查看',failed:'未能解析 · 核对原件后重试',review:'待核对 · 请从对应条目重新补件'}
+const internalId=/(?:\d+\s*[/／]\s*e\d+|\be\d+\b|legacy-\d+|[a-f0-9]{32,64}|https?:\/\/\S+)/gi
+const fmtTime=t=>{
+ if(!t)return ''
+ const d=new Date(t)
+ return Number.isFinite(+d)?new Date(+d+28800000).toISOString().slice(0,16).replace('T',' '):''
+}
+const cleanNote=(text,n=110)=>{
+ if(typeof text!=='string')return ''
+ const line=stripMd(text).split(/\r?\n/).map(s=>s.replace(internalId,'').replace(/\s+/g,' ').trim()).find(Boolean)||''
+ return line.length>n?line.slice(0,n)+'…':line
+}
+const pendingBadge=a=>{
+ if(a.v3_state&&v3StateLabels[a.v3_state])return v3StateLabels[a.v3_state]
+ return a.grade==='partial'?'提取不全 · 待补':a.legacy?'历史材料 · 待补':'待补原件'
+}
+const pendingReason=a=>{
+ if(Array.isArray(a.v3_missing)&&a.v3_missing.length)return cleanNote(a.v3_missing.join('；'),90)
+ if(a.grade==='partial')return '文件已留存，内容提取不全'
+ if(typeof a.coverage==='string'&&a.coverage.trim())return cleanNote(a.coverage,80)||'待补原件'
+ return a.legacy?'仅有历史摘录，待补完整原件':'待补完整原件'
+}
+const pendingMeta=a=>[kinds[a.kind]||'材料',a.context?.source_label,fmtTime(a.context?.forwarded_at||a.created)].filter(Boolean).join('　·　')
+---
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>{a?.title||labels[name]} · 拾研</title>
+<link rel="stylesheet" href="/style.css"/>
+<script is:inline type="module" src="/reader.js"></script>
+</head>
+<body data-view={name} data-layout={name==='index'?'daily-edition':undefined} data-day={today} data-revision={a?.id} data-slug={a?.slug}>
+<header><div class="wrap mast"><a href="/" class="brand">拾研<span>SHIYAN</span></a>
+<nav>{Object.entries(labels).slice(0,4).map(([id,label])=><a aria-current={name===id?'page':undefined} href={id==='index'?'/':'/'+id+'.html'}>{label}</a>)}</nav>
+<a class="inbox" aria-label="收件箱" href="/inbox.html"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 14 6 5h12l3 9v6H3zM3 14h6l1 2h4l1-2h6"/></svg><span>收件箱</span></a>
+</div></header>
+<main class="wrap">
+{name==='index'&&<>
+<div id="daily">
+<div class="folio"><span>{today.replaceAll('-',' . ')}</span><span>私人阅览{!showEditorial&&editorial?.tier==='hold'?'　·　今日无合格新稿（宁缺毋滥）':''}　/　{gaps.length>0?<a href="#pending">待补 {gaps.length} 件 ↓</a>:'0 件待补'}</span></div>
+<section id="resume" class="resume-band" aria-label="继续上次阅读" hidden={!resumeItems.length}>
+{resumeItems.length>0&&(()=>{
+ const r0=resumeItems[0]
+ return <>
+ <div class="resume-main" data-rev={r0.id} data-read={r0.read?'1':'0'}>
+  <div class="resume-copy">
+   <div class="resume-kicker"><small>继续上次阅读　·　{kinds[r0.kind]||'材料'}</small>{r0.author&&<span>{r0.author}</span>}</div>
+   <h2><a href={r0.progress.href}>{r0.title}</a></h2>
+   <div class="resume-meta"><span class="progress-pill">读到第 {r0.progress.block_index} / {r0.progress.total_blocks} 段 · 约 {r0.progress.percent}%</span><span>上次阅读 {fmtTime(r0.progress.created)}</span></div>
+   {r0.progress.excerpt&&<p class="resume-excerpt">{r0.progress.excerpt}</p>}
+  </div>
+  <div class="resume-actions">
+   <a class="btn-primary" href={r0.progress.href}>继续阅读 ↗</a>
+   <button type="button" class="read-toggle" data-read-toggle data-rev={r0.id} aria-pressed="false">标为已读</button>
+  </div>
+ </div>
+ {resumeItems.length>1&&<div class="resume-more"><small>其他未读完</small><ul>{resumeItems.slice(1).map(item=><li data-rev={item.id}>
+  <a href={item.progress.href}>{item.title}</a>
+  <span class="progress-pill">约 {item.progress.percent}%</span>
+  <a class="resume-link" href={item.progress.href}>继续 ↗</a>
+ </li>)}</ul></div>}
+ </>
+})()}
+</section>
+{showEditorial&&editorial.tier==='long'&&<section id="editorial-column" class="editorial-card editorial-long" data-tier="long" aria-label="私人编辑部主读专栏">
+<div class="editorial-head"><small>私人编辑部　·　深度专栏</small><span>{fmtTime(editorial.published_at)}</span></div>
+<h2>{stripMd(editorial.title)}</h2>
+<div class="editorial-body">{(editorial.body?.paragraphs||[]).map(para=><p>{para.map(line=>{
+ const refs=Array.isArray(line.refs)?line.refs:[]
+ return <span class="ed-line" data-role={line.role}>{stripMd(line.text)}{refs.map(refId=>{
+  const tc=editorial.body?.evidence_timecodes?.[refId]
+  const href=refHref(refId)
+  const label='['+refId+(tc?.start_ms!=null?' '+fmtMs(tc.start_ms):'')+']'
+  return href?<a class="ed-ref" href={href} data-ref={refId}>{label}</a>:<span class="ed-ref" data-ref={refId}>{label}</span>
+ })}</span>
+})}</p>)}</div>
+{editorial.figures?.length>0&&<div class="editorial-figures">{editorial.figures.map(fig=><figure class="ed-figure">
+{fig.src&&<img loading="lazy" src={'/'+fig.src} alt={fig.caption}/>}
+<figcaption><strong>图证 [{fig.image_id}]</strong>　{stripMd(fig.caption)}{fig.pts_ms!=null&&`　·　${fmtMs(fig.pts_ms)}`}</figcaption>
+</figure>)}</div>}
+{editorial.pairs?.length>0&&<div class="editorial-compares"><h3>跨期与主体对照</h3>{editorial.pairs.map(p=><article class="editorial-compare" data-verdict={p.verdict}>
+<div class="ed-compare-head"><span class={'ed-verdict ed-verdict-'+p.verdict}>{p.verdict==='comparable'?'可比 · comparable':'不可比 · incomparable'}</span><span>{stripMd(p.basis)}</span></div>
+{p.formula&&<p class="ed-formula">复核算式：{p.formula}</p>}
+<div class="ed-compare-cols">
+<div><small>对照甲</small><p>{stripMd(p.left_claim)}</p>{p.left_quotes?.map(q=><blockquote>{stripMd(q)}</blockquote>)}</div>
+<div><small>对照乙</small><p>{stripMd(p.right_claim)}</p>{p.right_quotes?.map(q=><blockquote>{stripMd(q)}</blockquote>)}</div>
+</div>
+</article>)}</div>}
+{editorial.cross_period?.some(cp=>cp.matched_prior)&&<div class="editorial-cross"><h3>与既有记录对照</h3>{editorial.cross_period.filter(cp=>cp.matched_prior).map(cp=><div class="ed-cross-row" data-status={cp.status}>
+<small>{cp.status==='conflict'?'变化/冲突':cp.status==='supplement'?'补充条件':'重复'} · {stripMd(cp.reason)}</small>
+<p><strong>本期：</strong>{stripMd(cp.claim)}</p>
+<p><strong>既往：</strong>{stripMd(cp.matched_prior)}</p>
+</div>)}</div>}
+{editorial.body?.gaps?.length>0&&<div class="editorial-gaps"><strong>关键限制与缺口</strong><ul>{editorial.body.gaps.map(g=><li>{stripMd(g)}</li>)}</ul></div>}
+</section>}
+{showEditorial&&editorial.tier==='brief'&&<section id="editorial-brief" class="editorial-card editorial-brief" data-tier="brief" aria-label="带引文短札">
+<div class="editorial-head"><small>私人编辑部　·　带引文短札</small><span>{fmtTime(editorial.published_at)}</span></div>
+<h2>{stripMd(editorial.title)}</h2>
+<div class="editorial-body">{(editorial.body?.paragraphs||[]).map(para=><p>{para.map(line=>{
+ const refs=Array.isArray(line.refs)?line.refs:[]
+ return <span class="ed-line" data-role={line.role}>{stripMd(line.text)}{refs.map(refId=>{
+  const tc=editorial.body?.evidence_timecodes?.[refId]
+  const href=refHref(refId)
+  const label='['+refId+(tc?.start_ms!=null?' '+fmtMs(tc.start_ms):'')+']'
+  return href?<a class="ed-ref" href={href} data-ref={refId}>{label}</a>:<span class="ed-ref" data-ref={refId}>{label}</span>
+ })}</span>
+})}</p>)}</div>
+{editorial.pairs?.length>0&&<div class="editorial-compares">{editorial.pairs.map(p=><article class="editorial-compare" data-verdict={p.verdict}>
+<div class="ed-compare-head"><span class={'ed-verdict ed-verdict-'+p.verdict}>{p.verdict==='comparable'?'可比 · comparable':'不可比 · incomparable'}</span><span>{stripMd(p.basis)}</span></div>
+</article>)}</div>}
+{editorial.body?.gaps?.length>0&&<div class="editorial-gaps"><strong>限制与缺口</strong><ul>{editorial.body.gaps.map(g=><li>{stripMd(g)}</li>)}</ul></div>}
+</section>}
+{picks.length?<Edition items={picks} featured={picks[0].complete?null:selected} lead={lead} cleanExcerpt={cleanExcerpt}/>:<div class="welcome"><h1>{gaps.length?'新转发材料待补原件':'今天读点什么？'}</h1><a class="read" href="/inbox.html">{gaps.length?'前往收件箱补原件 ↗':'投放第一份材料 ↗'}</a></div>}
+</div>
+{homePendingHead.length>0&&<section id="pending" class="pending" aria-label="待补原件任务">
+<div class="pending-head"><div><small>整理任务 · 未列入已收原件</small><h2>待补原件　({gaps.length})</h2></div>
+<a class="read" href="/inbox.html">前往收件箱 · 全部 {gaps.length} 件 →</a></div>
+<div class="pending-grid">{homePendingHead.map(item=>{
+ const preview=cleanNote(item.context?.message,110)
+ return <article class="pending-card">
+<div class="pending-meta"><small>{pendingBadge(item)}</small><span>{pendingMeta(item)}</span></div>
+<h3><a href={'/'+item.id+'.html'}>{item.title}</a></h3>
+{preview&&<p class="pending-preview">{preview}</p>}
+<dl class="pending-facts">
+ <dt>缺什么</dt><dd class="pending-reason">{item.missingWhat||pendingReason(item)}</dd>
+ <dt>影响</dt><dd>{item.impact||'正文未收录，无法全文检索与逐段批注'}</dd>
+</dl>
+<div class="pending-actions"><a class="read" href={'/'+item.id+'.html#supply'}>{item.grade==='partial'?'打开并再补':'去补原件'} ↗</a>{item.publicUrl&&<a href={item.publicUrl} target="_blank" rel="noopener noreferrer">原站链接 ↗</a>}<a href={'/'+item.id+'.html'}>查看详情</a></div>
+</article>
+})}</div>
+{homePendingRest.length>0&&<details class="pending-more"><summary>展开其余 {gaps.length-homePendingHead.length} 件待补任务</summary>
+<div class="pending-grid">{homePendingRest.map(item=>{
+ const preview=cleanNote(item.context?.message,110)
+ return <article class="pending-card">
+<div class="pending-meta"><small>{pendingBadge(item)}</small><span>{pendingMeta(item)}</span></div>
+<h3><a href={'/'+item.id+'.html'}>{item.title}</a></h3>
+{preview&&<p class="pending-preview">{preview}</p>}
+<dl class="pending-facts">
+ <dt>缺什么</dt><dd class="pending-reason">{item.missingWhat||pendingReason(item)}</dd>
+ <dt>影响</dt><dd>{item.impact||'正文未收录，无法全文检索与逐段批注'}</dd>
+</dl>
+<div class="pending-actions"><a class="read" href={'/'+item.id+'.html#supply'}>{item.grade==='partial'?'打开并再补':'去补原件'} ↗</a>{item.publicUrl&&<a href={item.publicUrl} target="_blank" rel="noopener noreferrer">原站链接 ↗</a>}<a href={'/'+item.id+'.html'}>查看详情</a></div>
+</article>
+})}</div></details>}
+</section>}
+<section id="changes"></section>
+</>}
+{name==='archive'&&<><h1>{later?'未读':'往期'}</h1>
+<div class="switch" role="navigation" aria-label="往期筛选"><a href="/archive.html" aria-current={!later?'page':undefined} data-filter="all">全部 <span data-count-all>{current.length}</span></a><a href="/archive.html?view=later" aria-current={later?'page':undefined} data-filter="unread">未读 <span data-count-unread>{current.filter(a=>!a.read).length}</span></a></div>
+{!later&&days.map(date=><details class="past" id={'d'+date}><summary>{date.replaceAll('-',' . ')} · 本地收录</summary><Edition items={current.filter(a=>a.complete&&a.date===date)} cleanExcerpt={cleanExcerpt}/></details>)}
+{!later&&stories?.length>0&&<details><summary>历次早报 · {stories.length}</summary>{stories.map(s=><p><a href={'/'+s.article+'.html#story-'+s.token}>{s.date}　{s.title}</a></p>)}</details>}
+<div id="archiveList" data-later={later?'1':'0'}>
+{shelf.map(a=><article class="result result-card" data-rev={a.id} data-read={a.read?'1':'0'}>
+<div class="result-meta"><small data-read-badge>{a.read?'已读':'未读'}</small><span class="meta-sep" aria-hidden="true">·</span><small class="meta-kind">{a.grade==='partial'?'转换不全':a.complete?'原件已收':a.legacy?'历史摘录 · 待补':'待补原件'}</small>{a.legacy?.disputed&&<small>有争议</small>}{a.progress&&!a.read&&<span class="progress-pill">读至第 {a.progress.block_index}/{a.progress.total_blocks} 段 · 约 {a.progress.percent}%</span>}</div>
+<h2><a href={'/'+a.id+'.html'}>{a.title}</a></h2>
+<div class="byline">{a.author}　{a.published||fmtTime(a.context?.forwarded_at)}</div>
+<div class="card-actions">{a.progress&&!a.read?<a class="btn-link primary" href={a.progress.href}>继续阅读 ↗</a>:<a class="btn-link" href={'/'+a.id+'.html'}>{a.complete?'打开阅读 ↗':'查看摘录 ↗'}</a>}<button type="button" class="read-toggle" data-read-toggle data-rev={a.id} aria-pressed={a.read?'true':'false'}>{a.read?'已读 · 标为未读':'标为已读'}</button></div>
+</article>)}
+</div>
+<p id="archiveEmpty" class="empty-note" hidden={!(later&&shelf.length===0)}>当前没有未读材料。<a href="/archive.html">查看全部 {current.length} 篇 →</a></p>
+</>}
+{name==='inbox'&&<><h1>收件箱</h1>
+<section class="upload" data-upload-zone>
+<h3>投放原件</h3>
+<p>支持 <strong>SingleFile / Ego Lite 网页</strong>（.html/.htm）、<strong>PDF</strong>（.pdf）、<strong>音视频</strong>（.mp4/.mov/.m4a）、<strong>Markdown</strong>（.md/.markdown）与<strong>纯文本</strong>（.txt）。支持拖拽或点选多文件。</p>
+<div class="upload-meta-grid">
+ <span>单文件上限：<strong>8 GiB</strong></span>
+ <span>隐私边界：<strong>纯本机私存与离线解析，不上传第三方云端</strong></span>
+ <span>来源归属：浏览器上传 / 待补专属补件 / 局域网投递 / 本地目录</span>
+</div>
+<div class="upload-cta-row">
+ <label class="filepick">选择文件<input type="file" aria-label="投放原件" multiple accept=".html,.htm,.pdf,.mp4,.mov,.m4a,.md,.markdown,.txt"/></label>
+</div>
+<div class="upload-queue" data-upload-queue aria-live="polite"></div>
+<details class="dropin-details"><summary>本机目录投放路径（高级）</summary><p class="byline">也可以将已写完的文件原子移入：{drop}</p></details>
+</section>
+<section id="inboxJobs" class="inbox-jobs" aria-live="polite" aria-label="近期处理与导入状态">
+{jobs.length>0&&<div class="jobs-ssr">{jobs.map(j=><p class="gap">{j.filename}　{lines[j.status]||j.reason||j.status}　{j.created}　{['failed','review'].includes(j.status)&&<button type="button" data-retry={j.id}>重试</button>}</p>)}</div>}
+</section>
+<h3>等待补件　{gaps.length}</h3>
+{gaps.map(a=><section class="gap"><small>{a.grade==='partial'?'文件已留存 · 提取不全，待补':a.legacy?'历史材料':'待补原件'}　{pendingMeta(a)}</small>
+<h2><a href={'/'+a.id+'.html'}>{a.title}</a></h2>
+{cleanNote(a.context?.message,140)&&<p>{cleanNote(a.context?.message,140)}</p>}
+<p>{a.coverage}</p>
+<div class="pending-actions">{a.publicUrl&&<a href={a.publicUrl} target="_blank" rel="noopener noreferrer">原站链接 ↗</a>}<a class="read" href={'/'+a.id+'.html#supply'}>{a.grade==='partial'?'打开并再补':'指定补件'} ↗</a></div></section>)}
+<details><summary>已收原件</summary>{current.filter(a=>a.complete).map(a=><p><a href={'/'+a.id+'.html'}>{a.title}</a></p>)}</details></>}
+{name==='issues'&&<><section id="issues"></section><button id="newIssue">＋ 新建议题</button></>}
+{name==='search'&&<><h1>搜索</h1><form id="search"><input placeholder="搜原文、批注与判断（支持 1–2 字中文、简繁与别名）" aria-label="关键词" name="q" maxlength="120" required/><button type="submit">搜索</button></form><div id="searchScope" class="search-scope">范围：本机已收录 {indexStatus?.complete_articles??0} 篇全文{indexStatus?.pending_articles?`（另有 ${indexStatus.pending_articles} 件待补原件未收正文）`:''}、个人批注与议题判断　·　状态：{indexStatus?.state==='indexing'?`索引同步中（${indexStatus.queued_jobs||indexStatus.unindexed_revisions} 项）`:'索引就绪'}　·　排序：相关性优先　·　隐私：纯本机离线检索，数据不出设备</div><section id="results" aria-live="polite"></section></>}
+{a&&<Detail {a} cleanExcerpt={cleanExcerpt}/>}
+</main>
+<dialog id="formBox"><form id="editor"></form></dialog>
+<dialog id="zoom"><button id="closeZoom">关闭 ×</button><img alt="放大查看"/></dialog>
+<div role="status" aria-live="polite" aria-atomic="true" hidden id="toast" class="toast"><span id="toastMsg"></span><button type="button" id="toastUndo" class="toast-undo" hidden>撤销</button><button type="button" id="toastClose" class="toast-close" aria-label="关闭提示">×</button></div>
+<footer class="wrap">拾研　 /　 私人阅览</footer>
+</body></html>

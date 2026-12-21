@@ -1,0 +1,151 @@
+---
+const {a,cleanExcerpt}=Astro.props
+const stripMd=typeof cleanExcerpt==='function'?cleanExcerpt:(s=>String(s??''))
+const l=a.legacy,lv=a.long_video||null,video=!lv&&a.complete&&['audio','video'].includes(a.kind), pdf=a.kind==='pdf'
+const timed=t=>[Math.floor(t/60),Math.floor(t%60)].map(s=>String(s).padStart(2,'0')).join(':')
+const fmtMs=ms=>{
+ if(typeof ms!=='number'||!Number.isFinite(ms)||ms<0)return '00:00'
+ const sec=Math.floor(ms/1000),h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60
+ const mm=String(m).padStart(2,'0'),ss=String(s).padStart(2,'0')
+ return h>0?`${String(h).padStart(2,'0')}:${mm}:${ss}`:`${mm}:${ss}`
+}
+const fmtMsPrecise=ms=>{
+ if(typeof ms!=='number'||!Number.isFinite(ms)||ms<0)return '00:00.000'
+ return `${fmtMs(ms)}.${String(Math.floor(ms)%1000).padStart(3,'0')}`
+}
+const audio=a.kind==='audio'
+const lvReviewSeams=lv?.seams?.filter(s=>s.state==='review')||[]
+const words=v=>typeof v==='string'?v:Array.isArray(v)?v.map(words).join(' · '):v&&typeof v==='object'?Object.values(v).map(words).join(' '):String(v??'')
+const tags={receive:'收件',local:'本机投放',correct:'更正',supplement:'补件'}
+---
+<section class="heading">
+<small>{a.isWecomText?'企微文字消息':({article:'文章',video:'视频',audio:'音频',pdf:'PDF 文档',text:'文本'}[a.kind]||'材料')}　 /　 {a.grade==='partial'?'提取不全 · 待补':a.complete?a.grade==='asr'?'机转 · 未校':'原件已收':l?'历史摘录 · 待补原件':'待补原件'}　{l?.disputed?'有争议':''}</small>
+<h1>{a.title}</h1><div class="byline">{a.author}　{a.published&&'原发 '+a.published}　{a.publicUrl&&<a href={a.publicUrl} target="_blank" rel="noopener noreferrer">原站 ↗</a>}
+<button id="readState">{a.read?'已读 · 标为未读':'标为已读'}</button></div>
+{a.receipts.map(r=><div class="receipt">
+{(r.source_label||r.forwarded_at||r.href||r.time_anchor!=null)&&<div class="byline">{r.href&&<a href={r.href}>另一次转发 ↗</a>}{r.source_label}　{r.forwarded_at}{r.time_anchor!=null&&`　时间锚点 ${r.time_anchor} 秒`}</div>}
+{r.message!=null&&<blockquote><small>私人留言</small><br/>{r.message}</blockquote>}</div>)}
+{a.id!==a.current&&<p>历史版本　<a class="read" href={'/'+a.current+'.html'}>查看新版 →</a></p>}
+{!a.complete&&a.grade!=='partial'&&<p class="scope">{words(a.coverage)||'材料未齐'} · {a.blocks.length?'仅供核对已有摘录':'尚无可读正文'}，待补原件。{a.publicUrl&&<>　<a href={a.publicUrl} target="_blank" rel="noopener noreferrer">在浏览器打开原站 ↗</a></>}</p>}
+{a.grade==='partial'&&<p>文件已留存，内容提取不全。可以打开核对，也可以重新补件。</p>}
+{a.versions.length>1&&<details><summary>版本与原转发上下文 · {a.versions.length}</summary>{a.versions.map(v=><p><a href={'/'+v.id+'.html'}>{tags[v.changes]}　{v.created}　{a.id===v.id?'本版':''}</a></p>)}</details>}
+{a.folder&&<details id="supply"><summary>为此条补原件</summary><div class="upload" data-upload-zone>
+<p class="upload-spec">支持 SingleFile HTML（.html/.htm）、PDF、MP4、MOV、M4A、Markdown 与纯文本 · 单文件上限 8 GiB · 纯本机离线解析</p>
+<label class="filepick">选择补件<input type="file" data-target={a.slug} data-previous={a.id} aria-label="指定条目补件" accept=".html,.htm,.pdf,.mp4,.mov,.m4a,.md,.markdown,.txt"/></label>
+<div class="upload-queue" data-upload-queue aria-live="polite"></div>
+<details class="dropin-details"><summary>或使用本机专属补件目录（高级）</summary><p class="byline">{a.folder}</p></details></div></details>}
+{pdf&&a.complete&&<p class="byline">本地转换 · 原页图与文本层，版面以原件为准</p>}
+<div class="switch">
+{a.snapshot&&<><button id="readMode" aria-pressed="true">阅读版</button><button id="snapshotMode">当时原貌</button></>}
+{video&&<><button id="readMode" aria-pressed="true">读图文稿</button><button id="watch">边看边读</button>
+<select id="variant" aria-label="稿件版本"><option value="text">机转文字 · 未校</option>
+{a.blocks.some(b=>b.raw)&&<option value="raw" selected>原始机转</option>}
+{a.blocks.some(b=>b.edited)&&<option value="edited">整理稿</option>}</select></>}
+{a.original&&<a href={'/'+a.original} target="_blank" rel="noreferrer">{(video||lv)?'打开原片':'打开原件'} ↗</a>}
+{a.download&&<a href={'/'+a.download} download={a.title+a.ext}>下载原件 ↓</a>}
+</div>
+{video&&<p id="rawNotice" class="byline" hidden>原始机转保留识别误差。时间按机器分段，空档没有对应句子。</p>}
+<details id="insight"><summary>AI · 待考虑</summary><p>{words(l?.ai)||'本版暂无解读。'}</p>
+{l?.ai&&<small>仅对应该版摘录，未经本人确认</small>}</details>
+{a.stories?.map(s=><details id={'story-'+s.token}><summary>往期早报 · {s.date}　{s.title}</summary>
+{s.parts.map(p=><p>{p.text}　{p.refs.map(r=><a href={r.href}>「{r.quote||r.label}」↘</a>)}</p>)}
+{s.gap&&<p>待核　{words(s.gap)}</p>}{s.opinion&&<blockquote>当时的回应　{words(s.opinion)}</blockquote>}</details>)}
+{l?.history?.length>0&&<details><summary>历史版本与依据 · {l.history.length}</summary>
+{l.history.map(h=><section id={'read'+h.id}><h3 id={'read'+h.version}>{h.title}</h3><small>{h.created}　{words(h.scope)}　{h.disputed?'有争议':''}</small>
+{h.evidence?.map(e=><blockquote id={'e-'+h.version+'-'+e.id}><small>{e.locator}　{e.disputed?'有争议 · 暂不引用':''}</small><br/>{e.quote}</blockquote>)}
+{!h.evidence?.length&&<p>{h.excerpt}</p>}
+{h.ai&&<p>旧 AI · 待考虑　{words(h.ai)}</p>}</section>)}</details>}
+{l?.annotations?.map(n=><details><summary>历史私注与争议</summary><p>{n.note}</p>{n.refs?.map(r=><a href={'#e-'+r.version+'-'+r.id}>原依据 ↘　</a>)}</details>)}
+{l?.editions?.map(e=><details open={String(e.id)===a.edition} id={'edition'+e.id}><summary>旧稿 · {e.title}</summary><p>{e.deck}</p>{e.body?.map(b=><p>{words(b.text??b)}</p>)}<small>{words(e.limits)}</small></details>)}
+{l?.drafts?.map(d=><details><summary>旧草稿 · 待考虑　{d.created}</summary><p>{words(d.data)}</p></details>)}
+{l?.marks?.length>0&&<details><summary>历史已读记录</summary>{l.marks.map(m=><p>{m.created}</p>)}</details>}
+</section>
+{a.snapshot&&<iframe hidden id="snapshot" title="当时原貌" sandbox="" referrerpolicy="no-referrer" data-url={'/'+a.snapshot}></iframe>}
+<section id="anchorRecovery" class="anchor-recovery" role="region" aria-label="原文锚点核验与恢复" hidden></section>
+<div id="relocateBanner" class="relocate-banner" role="status" hidden><span>正在为证据重新定位：请点击下方任一段落，或划选新文本后确认保存。</span><button type="button" id="cancelRelocate">取消重定位</button></div>
+<div class="layout" id="layout">
+{lv&&<div id="lvWorkspace" class="lv-workspace" data-lv="1" data-revision-id={a.id}>
+<div class="lv-tabs" role="tablist" aria-label="长视频三入口">
+<button type="button" role="tab" id="lvTabColumn" data-lv-tab="column" aria-pressed="true" aria-selected="true">读专栏</button>
+<button type="button" role="tab" id="lvTabTranscript" data-lv-tab="transcript" aria-pressed="false" aria-selected="false">看全稿</button>
+<button type="button" role="tab" id="lvTabAudio" data-lv-tab="audio" aria-pressed="false" aria-selected="false">听原声</button>
+<button type="button" id="lvReturn" class="lv-return" hidden>← 返回原段</button>
+</div>
+<div id="lvPlayerBar" class="lv-player-bar">
+{a.original?(audio?<audio id="lvMedia" controls preload="metadata" src={'/'+a.original}></audio>:<video id="lvMedia" playsinline controls preload="metadata" poster={a.cover?'/'+a.cover:undefined} src={'/'+a.original}></video>):<p class="byline">未附可播原声文件，仅提供图文专栏与全稿。</p>}
+<div class="lv-controls">
+<label>倍速 <select id="lvRate" aria-label="播放倍速"><option value="0.75">0.75x</option><option value="1" selected>1.0x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2.0x</option></select></label>
+<button type="button" id="lvManualPlay" hidden>▶ 点击播放原声</button>
+<span id="lvStatus" class="byline">点击任一引文或话段，将自动前移 2 秒预卷跳播</span>
+</div>
+<div id="lvError" class="lv-error" role="alert" hidden></div>
+</div>
+{lvReviewSeams.length>0&&<div class="lv-seam-banner" role="status"><strong>接缝待复核（{lvReviewSeams.length} 处）</strong>：{lvReviewSeams.slice(0,5).map(s=>`#${s.n} ${s.note||s.review||'保护词或分段边界冲突'}`).join('；')}{lvReviewSeams.length>5?`……等共 ${lvReviewSeams.length} 处`:''}</div>}
+<section id="lvPanelColumn" class="lv-panel" data-lv-panel="column" aria-label="读专栏">
+{lv.column?.summary&&<p class="lv-summary">{stripMd(lv.column.summary)}</p>}
+{(lv.column?.sections||[]).map(sec=><section class="lv-section" id={'lv-'+sec.id}>
+<h2>{stripMd(sec.heading)}</h2>
+{sec.question&&<p class="lv-question"><strong>核心问题：</strong>{stripMd(sec.question)}</p>}
+{(sec.claims||[]).map(claim=><div class="lv-claim">
+<p>{stripMd(claim.text)}</p>
+{claim.refs?.length>0&&<div class="lv-refs">{claim.refs.map(ref=><button type="button" class="lv-jump" data-lv-jump data-start-ms={ref.start_ms} data-end-ms={ref.end_ms??''} data-block-id={ref.block_id} data-revision-id={ref.revision_id||a.id}>▶ {fmtMs(ref.start_ms)} {ref.quote?`「${stripMd(ref.quote)}」`:'跳播前 2 秒'}</button>)}</div>}
+{claim.restrictions?.length>0&&<p class="lv-limit"><strong>关键限制：</strong>{claim.restrictions.map(r=>stripMd(r)).join('；')}</p>}
+{claim.counterexamples?.length>0&&<p class="lv-counter"><strong>反例与边界：</strong>{claim.counterexamples.map(r=>stripMd(r)).join('；')}</p>}
+</div>)}
+{sec.frames?.length>0&&<div class="lv-frames">{sec.frames.map(f=><figure class:list={['lv-frame',{'lv-frame-check':f.needs_check}]} data-frame-id={f.frame_id} data-pts-ms={f.pts_ms}>
+{f.src&&<img loading="lazy" src={'/'+f.src} alt={f.caption||f.frame_id} data-zoom={'/'+f.src}/>}
+<figcaption>
+<button type="button" class="lv-jump" data-lv-jump data-start-ms={f.pts_ms} data-block-id={f.frame_id} data-revision-id={a.id}>▶ {fmtMs(f.pts_ms)} 跳至画面前 2 秒</button>
+{f.needs_check&&<span class="lv-badge-check">需核图</span>}
+{f.verified&&!f.needs_check&&<span class="lv-badge-ok">已核图</span>}
+{(f.ocr?.length>0||f.ocr_text)&&<div class="lv-ocr"><strong>画面 OCR：</strong>{f.ocr?.length>0?f.ocr.slice(0,12).map(o=><span class="lv-ocr-item">{o.text}</span>):<span class="lv-ocr-item">{f.ocr_text.slice(0,240)}</span>}</div>}
+</figcaption>
+</figure>)}</div>}
+</section>)}
+</section>
+<section id="lvPanelTranscript" class="lv-panel" data-lv-panel="transcript" aria-label="看全稿" hidden>
+<div class="lv-transcript">{(lv.utterances||[]).map(u=><div class="lv-utt" id={'utt-'+u.block_id} data-lv-utt data-block-id={u.block_id} data-start-ms={u.start_ms} data-end-ms={u.end_ms}>
+<div class="lv-utt-head">
+<button type="button" class="lv-jump" data-lv-jump data-start-ms={u.start_ms} data-end-ms={u.end_ms} data-block-id={u.block_id} data-revision-id={a.id}>▶ {fmtMsPrecise(u.start_ms)}</button>
+<span class="lv-speaker">{u.speaker||'说话人未知'}</span>
+<button type="button" class="cite-btn" data-cite-media data-block={u.block_id} data-start-ms={u.start_ms} data-end-ms={u.end_ms} data-quote={u.text.slice(0,240)}>摘录此时点加入议题</button>
+{u.seam_review&&<span class="lv-seam-review">接缝待复核 · {u.seam_review.note}</span>}
+</div>
+<p class="lv-utt-text">{u.text}</p>
+{u.edited&&u.edited!==u.raw&&<details class="lv-diff"><summary>原声逐字对照</summary><p>{u.raw}</p></details>}
+</div>)}</div>
+</section>
+<section id="lvPanelAudio" class="lv-panel" data-lv-panel="audio" aria-label="听原声" hidden>
+<p class="byline">原声模式：可使用上方播放器自由拖动、切换倍速，或切换回「读专栏」「看全稿」点击任一引文精确前移 2 秒预卷跳播。</p>
+{lv.frames?.length>0&&<div class="lv-frames">{lv.frames.map(f=><figure class:list={['lv-frame',{'lv-frame-check':f.needs_check}]} data-frame-id={f.frame_id} data-pts-ms={f.pts_ms}>
+{f.src&&<img loading="lazy" src={'/'+f.src} alt={f.caption||f.frame_id} data-zoom={'/'+f.src}/>}
+<figcaption>
+<button type="button" class="lv-jump" data-lv-jump data-start-ms={f.pts_ms} data-block-id={f.frame_id} data-revision-id={a.id}>▶ {fmtMs(f.pts_ms)}</button>
+{f.needs_check&&<span class="lv-badge-check">需核图</span>}
+{f.ocr_text&&<span>　{f.ocr_text}</span>}
+</figcaption>
+</figure>)}</div>}
+</section>
+</div>}
+{video&&a.original&&<div id="player" hidden>{audio?<audio controls preload="metadata" src={'/'+a.original}></audio>:<video playsinline controls preload="metadata" poster={a.cover?'/'+a.cover:undefined} src={'/'+a.original}></video>}</div>}
+<article class:list={['copy',a.kind]} hidden={Boolean(lv)}>
+{a.frames?.filter(f=>!a.blocks.some(b=>b.src===f.src)).map(f=><figure><img loading="lazy" src={'/'+f.src} alt={f.caption} data-seek={f.frame_time}/><figcaption><button data-seek={f.frame_time}>▶ {f.frame_time} 秒</button>{f.caption}<button data-zoom={'/'+f.src}>放大</button></figcaption></figure>)}
+{a.blocks.map((b,i)=><section id={'b'+i} data-block={b.id} data-time={b.start} data-start={b.start} data-end={b.end} data-raw-start={b.rawTime?.start} data-raw-end={b.rawTime?.end}>
+{b.type==='page'&&<div class="byline">第 {b.page} 页　 <a href={'/'+a.original+'#page='+b.page} target="_blank" rel="noreferrer">原页 ↗</a> <button type="button" class="cite-btn" data-cite-pdf data-block={b.id} data-page={b.page}>标注此页加入议题</button></div>}
+{b.type==='cue'&&<div class="cue-head"><button class="jump" data-seek={b.start}>▶　{timed(b.start)}{b.start%1?'.'+b.start.toFixed(2).split('.')[1]:''}</button><button type="button" class="cite-btn" data-cite-media data-block={b.id} data-start-ms={Math.round((b.start||0)*1000)} data-end-ms={b.end!=null?Math.round(b.end*1000):''} data-quote={(b.text||'').slice(0,240)}>摘录此时点加入议题</button></div>}
+{a.notes?.[b.id]&&<small>{a.notes[b.id]}</small>}
+{b.src&&<figure class={b.height>b.width?'portrait':undefined}>
+<div class="plate"><img loading="lazy" width={b.width} height={b.height} src={'/'+b.src} alt={b.caption||b.text.slice(0,60)} data-zoom={'/'+b.src} data-seek={video?b.frameTime??b.start:undefined}/>
+{b.regions?.map((r,j)=><a id={'r'+i+'-'+j} class="box" title={r.text} href={'#r'+i+'-'+j} data-region={j} style={'left:'+100*r.bbox[0]+'%;top:'+100*r.bbox[1]+'%;width:'+100*(r.bbox[2]-r.bbox[0])+'%;height:'+100*(r.bbox[3]-r.bbox[1])+'%'}></a>)}</div>
+<figcaption><span class={b.type==='image'&&b.caption===b.text?'line':''}>{b.caption||(!b.text&&b.type==='page'?'原页':'')}</span> <button data-zoom={'/'+b.src}>放大 ↗</button>{video&&b.start!=null&&<button data-seek={b.frameTime??b.start}>▶ {b.frameTime!=null?b.frameTime+' 秒':timed(b.start)}</button>}</figcaption></figure>}
+{!b.src&&b.type==='image'&&<p class="byline">图片待补　{b.caption} {(a.url||a.oldUrl)&&<a href={a.url||a.oldUrl} target="_blank" rel="noreferrer">原站 ↗</a>}</p>}
+{b.type==='heading'?<h2 class="line">{b.text}</h2>:b.code?<pre class="line code"><code>{b.text}</code></pre>:b.table?<table class="line"><thead><tr>{b.table.headers.map(h=><th>{h}</th>)}</tr></thead><tbody>{b.table.rows.map(row=><tr>{row.map(c=><td>{c}</td>)}</tr>)}</tbody></table>:!(b.type==='image'&&b.caption===b.text)&&!b.regions?.length&&b.text&&<p class={b.text.startsWith('$ ')?'line code':'line'} data-raw={b.raw} data-edited={b.edited}>{b.text}</p>}
+{b.regions?.length>0&&<details class="regions"><summary>展开文字 · 划线与页内定位</summary>{b.regions.map((r,j)=><div><button data-region={j}>定位 ↗</button><p class="line" data-offset={b.text.indexOf(r.text)} id={'t'+i+'-'+j}>{r.text}</p></div>)}</details>}
+</section>)}
+</article>
+<aside id="rail"><button id="drawer">目录与批注 ↑</button><div>
+<h3>目录</h3><div class="toc">{a.blocks.map((b,i)=>b.type==='heading'?<a href={'#b'+i}>{b.text}</a>:b.type==='page'?<a href={'#b'+i}>{b.src&&<img loading="lazy" src={'/'+(b.thumb||b.src)} alt=""/>}第 {b.page} 页</a>:null)}
+{!a.blocks.some(b=>['heading','page'].includes(b.type))&&<a href="#b0">正文</a>}</div>
+<h3>我的批注</h3><div id="marks"></div></div></aside>
+</div>
+<div id="tools" hidden><button type="button" data-do="mark">划线</button><button type="button" data-do="note">写想法</button><button type="button" data-do="attach">加入议题</button></div>

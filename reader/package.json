@@ -1,0 +1,15 @@
+{
+  "name": "shiyan-reader",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "scan": "./run scan",
+    "start": "./run serve",
+    "test": "./run test",
+    "export": "./run export"
+  },
+  "dependencies": {
+    "astro": "6.4.8",
+    "parse5": "8.1.1"
+  }
+}

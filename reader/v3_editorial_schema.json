@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "evidence_id": { "type": "string", "minLength": 1 },
+        "revision_id": { "type": "string", "minLength": 1 },
+        "block_id": { "type": "string", "minLength": 1 },
+        "origin": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "quote": { "type": "string", "minLength": 1 },
+        "context": { "type": "string", "minLength": 1 },
+        "start_ms": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "end_ms": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "complete": { "type": "boolean" },
+        "open": { "enum": ["ok", "fail", "unknown"] },
+        "display_ok": { "type": "boolean" }
+      },
+      "required": [
+        "evidence_id",
+        "revision_id",
+        "block_id",
+        "origin",
+        "quote",
+        "context",
+        "start_ms",
+        "end_ms",
+        "complete",
+        "open",
+        "display_ok"
+      ],
+      "additionalProperties": false
+    },
+    "pic": {
+      "type": "object",
+      "properties": {
+        "image_id": { "type": "string", "minLength": 1 },
+        "evidence_id": { "type": "string", "minLength": 1 },
+        "observed": { "type": "string", "minLength": 1 },
+        "pts_ms": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "display_ok": { "type": "boolean" },
+        "open": { "enum": ["ok", "fail", "unknown"] }
+      },
+      "required": ["image_id", "evidence_id", "observed", "pts_ms", "display_ok", "open"],
+      "additionalProperties": false
+    },
+    "I": {
+      "type": "object",
+      "properties": {
+        "job": { "type": "string", "minLength": 1 },
+        "owner_note": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "issue": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "prior": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 0 },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" }, "minItems": 0 },
+        "images": { "type": "array", "items": { "$ref": "#/$defs/pic" }, "minItems": 0 }
+      },
+      "required": ["job", "owner_note", "issue", "prior", "evidence", "images"],
+      "additionalProperties": false
+    },
+    "group": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "origin": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "refs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+        "note_match": { "type": "boolean" },
+        "issue_match": { "type": "boolean" },
+        "complete": { "type": "boolean" },
+        "delta": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "decision": { "enum": ["use", "check", "skip"] },
+        "reason": { "type": "string", "minLength": 1 }
+      },
+      "required": [
+        "id",
+        "origin",
+        "refs",
+        "note_match",
+        "issue_match",
+        "complete",
+        "delta",
+        "score",
+        "decision",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "S1": {
+      "type": "object",
+      "properties": {
+        "job": { "type": "string", "minLength": 1 },
+        "question": { "type": "string", "minLength": 1 },
+        "groups": { "type": "array", "items": { "$ref": "#/$defs/group" }, "minItems": 0 },
+        "gaps": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 0 }
+      },
+      "required": ["job", "question", "groups", "gaps"],
+      "additionalProperties": false
+    },
+    "fact": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "claim": { "type": "string", "minLength": 1 },
+        "refs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+        "subject": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "date": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "metric": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "value": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "unit": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "conditions": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "tone": { "enum": ["literal", "ironic", "unclear"] },
+        "novel": { "type": "boolean" }
+      },
+      "required": [
+        "id",
+        "claim",
+        "refs",
+        "subject",
+        "date",
+        "metric",
+        "value",
+        "unit",
+        "conditions",
+        "tone",
+        "novel"
+      ],
+      "additionalProperties": false
+    },
+    "pair": {
+      "type": "object",
+      "properties": {
+        "left": { "type": "string", "minLength": 1 },
+        "right": { "type": "string", "minLength": 1 },
+        "verdict": { "enum": ["comparable", "incomparable", "unknown"] },
+        "basis": { "type": "string", "minLength": 1 },
+        "formula": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] }
+      },
+      "required": ["left", "right", "verdict", "basis", "formula"],
+      "additionalProperties": false
+    },
+    "S2": {
+      "type": "object",
+      "properties": {
+        "job": { "type": "string", "minLength": 1 },
+        "facts": { "type": "array", "items": { "$ref": "#/$defs/fact" }, "minItems": 0 },
+        "pairs": { "type": "array", "items": { "$ref": "#/$defs/pair" }, "minItems": 0 },
+        "counter": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 0 },
+        "gaps": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 0 }
+      },
+      "required": ["job", "facts", "pairs", "counter", "gaps"],
+      "additionalProperties": false
+    },
+    "line": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "role": { "enum": ["title", "fact", "inference", "suggestion", "question"] },
+        "text": { "type": "string", "minLength": 1 },
+        "facts": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 0 },
+        "refs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 0 }
+      },
+      "required": ["id", "role", "text", "facts", "refs"],
+      "additionalProperties": false
+    },
+    "S3": {
+      "type": "object",
+      "properties": {
+        "job": { "type": "string", "minLength": 1 },
+        "tier": { "enum": ["long", "brief", "hold"] },
+        "reason": { "type": "string", "minLength": 1 },
+        "title": { "$ref": "#/$defs/line" },
+        "paragraphs": {
+          "type": "array",
+          "items": { "type": "array", "items": { "$ref": "#/$defs/line" }, "minItems": 1 },
+          "minItems": 0
+        },
+        "gaps": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 0 },
+        "push": { "type": "boolean" }
+      },
+      "required": ["job", "tier", "reason", "title", "paragraphs", "gaps", "push"],
+      "additionalProperties": false
+    },
+    "check": {
+      "type": "object",
+      "properties": {
+        "line_id": { "type": "string", "minLength": 1 },
+        "atom": { "type": "string", "minLength": 1 },
+        "evidence_id": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "open": { "enum": ["ok", "fail", "unknown"] },
+        "support": { "enum": ["full", "partial", "opposite", "irrelevant", "unknown", "na"] },
+        "condition_kept": { "type": "boolean" },
+        "why": { "type": "string", "minLength": 1 },
+        "action": { "enum": ["keep", "cut", "rewrite", "source"] }
+      },
+      "required": [
+        "line_id",
+        "atom",
+        "evidence_id",
+        "open",
+        "support",
+        "condition_kept",
+        "why",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "S4": {
+      "type": "object",
+      "properties": {
+        "job": { "type": "string", "minLength": 1 },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/check" }, "minItems": 1 },
+        "ceiling": { "enum": ["long", "brief", "hold"] },
+        "decision": { "enum": ["pass", "revise", "downgrade", "block"] },
+        "reasons": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 0 }
+      },
+      "required": ["job", "checks", "ceiling", "decision", "reasons"],
+      "additionalProperties": false
+    },
+    "fig": {
+      "type": "object",
+      "properties": {
+        "image_id": { "type": "string", "minLength": 1 },
+        "after_line": { "type": "string", "minLength": 1 },
+        "caption": { "type": "string", "minLength": 1 },
+        "refs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+        "why": { "type": "string", "minLength": 1 },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/check" }, "minItems": 1 }
+      },
+      "required": ["image_id", "after_line", "caption", "refs", "why", "checks"],
+      "additionalProperties": false
+    },
+    "S5": {
+      "type": "object",
+      "properties": {
+        "job": { "type": "string", "minLength": 1 },
+        "figures": { "type": "array", "items": { "$ref": "#/$defs/fig" }, "minItems": 0 },
+        "omitted": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 0 },
+        "decision": { "enum": ["pass", "omit", "block"] },
+        "reason": { "type": "string", "minLength": 1 }
+      },
+      "required": ["job", "figures", "omitted", "decision", "reason"],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/I" },
+    { "$ref": "#/$defs/S1" },
+    { "$ref": "#/$defs/S2" },
+    { "$ref": "#/$defs/S3" },
+    { "$ref": "#/$defs/S4" },
+    { "$ref": "#/$defs/S5" }
+  ]
+}
