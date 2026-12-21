@@ -28,6 +28,8 @@ const picks=[
  ...current.filter(a=>!a.complete&&a.legacy&&a.grade!=='partial'&&a.blocks.length),
  ...current.filter(a=>a.complete&&a.read&&!isFresh(a))
 ]
+const digest=current.filter(v=>v.complete&&v.context?.source_key?.startsWith('douyin-digest:'))
+ .sort((a,b)=>b.created.localeCompare(a.created))[0]
 const lead=stories?.find(s=>s.slot==='lead')
 const selected=lead&&current.find(a=>a.id===lead.article&&a.grade!=='partial'&&a.blocks.length)
 const lines={queued:'正在接件 · 刷新查看',failed:'未能解析 · 核对原件后重试',review:'待核对 · 请从对应条目重新补件'}
@@ -71,6 +73,7 @@ const pendingMeta=a=>[kinds[a.kind]||'材料',a.context?.source_label,fmtTime(a.
 {name==='index'&&<>
 <div id="daily">
 <div class="folio"><span>{today.replaceAll('-',' . ')}</span><span>私人阅览{!showEditorial&&editorial?.tier==='hold'?'　·　今日无合格新稿（宁缺毋滥）':''}　/　{gaps.length>0?<a href="#pending">待补 {gaps.length} 件 ↓</a>:'0 件待补'}</span></div>
+{digest&&<div class="folio"><a href={'/'+digest.id+'.html'}>抖音收藏 · 最新综合研判　{digest.title} ↗</a></div>}
 <section id="resume" class="resume-band" aria-label="继续上次阅读" hidden={!resumeItems.length}>
 {resumeItems.length>0&&(()=>{
  const r0=resumeItems[0]

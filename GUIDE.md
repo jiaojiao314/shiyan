@@ -69,6 +69,16 @@ printf '%s\n' aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | ./shiyan lookup
 | `stale` 或 `target_conflict` | 停写，核对当前版本或来源再决定 |
 | 无回执或状态不明 | 先查原号和本机任务状态。有原操作及原附件并核清时才原样续接 |
 
+### 抖音收藏与综合研判（可选）
+
+运行 setup、init 后，抖音入口使用当前 SHIYAN_HOME，未设置时仅抖音命令默认使用 ~/.local/share/shiyan-library。采集需本机 ego-browser 的抖音登录会话、ffmpeg、ffprobe，转写需 macOS Swift 与已安装的本机中文语音模型。首次完整快照建立基线，不能反推历史收藏时间。用户画像放在私有数据根下的 douyin/profile.md。
+
+- `./shiyan douyin record` 采集完整快照。`./shiyan douyin snapshot 新文件` 只导出。`./shiyan douyin report YYYY-MM-DD` 对比本机快照，列出实际观测区间和三类新增。
+- `./shiyan douyin media 作品ID 空目录` 读取授权媒体。`./shiyan douyin analyze 视频路径 另一空目录` 生成本地全文转写、画面拼图和状态。转写与语义分析是两步，后者由本机 Codex 自动化按[精读流程](ops/douyin/WORKFLOW.md)完成。
+- `./shiyan douyin publish 草稿.json` 核对当日作品分组、证据说明、结论与行动。写入单篇笔记和一篇带原文入口的综合稿。跨日复盘用 from、date 两个日期及覆盖区间内所有精读作品 ID 的 works 数组，保留通用综合字段，不重复传各作品。仅收录有完整精读的作品。不会将视频原件上传或存入阅读库。
+- `./shiyan douyin` 补收已完成的单篇精读。新目录为数据根下的 douyin/collections 和 douyin/briefs，保留旧版 douyin.local.json 作为无原生目录时的兼容入口。来源在启动时加载，切换后重启阅读端。日报生成和综合稿入库不要求阅读端常开。
+- 单篇作品按 ID 去重，综合稿按日期或区间去重。不会因取消收藏而删除历史笔记。已有稿发生冲突时保留原版。备份时另保存数据根下的 douyin 目录，阅读库的 backup 不包含这些快照与原始笔记。
+
 ## 4. 接收企微通知与定时补查
 
 只有自有机器、已授权的群和任务才配置此节。本机原生方式是快捷指令追加标记，LaunchAgent 观察文件变化并同时安排日历补查，受控适配器领取待核批次后启动 Orca。你的同一收件工作只能有一个日历配置源。实际部署中也可沿用两轮 Orca 定时、午间一轮本机补查的拆法。本仓模板将三轮都交给 LaunchAgent。

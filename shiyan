@@ -16,12 +16,24 @@ case "$action" in
   "$project/capture/.venv/bin/python" -m pip install -r "$project/capture/requirements.txt"
   exit ;;
  help)
-  printf '%s\n' './shiyan setup | init | migrate | start | receive FILE | lookup | backup | doctor | restore DIR | export | editorial INPUT | signal ACTION'
+  printf '%s\n' './shiyan setup | init | migrate | start | douyin [record|snapshot FILE|report DATE|media ID DIR|analyze FILE DIR|publish FILE] | receive FILE | lookup | backup | doctor | restore DIR | export | editorial INPUT | signal ACTION'
   exit ;;
 esac
+if [ "$action" = douyin ]; then
+  : "${SHIYAN_HOME:=$HOME/.local/share/shiyan-library}"
+fi
 : "${SHIYAN_HOME:?请先设置 SHIYAN_HOME 为新建的绝对私有数据目录}"
 case "$SHIYAN_HOME" in /*) ;; *) echo '请提供绝对数据路径' >&2; exit 1;; esac
 export SHIYAN_HOME
+if [ "$action" = douyin ]; then
+  case "${1:-sync}" in
+    snapshot|record|media|report) exec "$project/capture/.venv/bin/python" -IB "$project/ops/douyin/douyin" "$@" ;;
+    analyze) shift; exec /usr/bin/swift "$project/ops/douyin/media.swift" "$@" ;;
+    publish) test "$#" -eq 2; case "$2" in /*) ;; *) set -- publish "$PWD/$2";; esac ;;
+    sync) test "$#" -le 1 ;;
+    *) echo '不支持的抖音操作' >&2; exit 2 ;;
+  esac
+fi
 if [ "$action" = signal ]; then
   exec "$project/capture/.venv/bin/python" -IB "$project/ops/signal.py" "$@"
 fi
@@ -37,6 +49,7 @@ case "$action" in
   test "$#" -eq 1
   case "$1" in /*) ;; *) set -- "$PWD/$1";; esac
   cd "$project/reader"; exec node ./ingest.mjs receive "$@" ;;
+ douyin) cd "$project/reader"; exec node ./douyin.mjs "$@" ;;
  lookup) cd "$project/reader"; exec node ./ingest.mjs lookup ;;
  start) cd "$project/reader"; PORT=${PORT:-8787} exec node ./server.mjs ;;
  backup) cd "$project/reader"; exec node ./archive.mjs backup ;;

@@ -147,6 +147,11 @@ function model(db,name,params){
   const r=db.prepare('SELECT r.*,s.current,d.done FROM revision r JOIN visible s USING(slug) LEFT JOIN reading d USING(slug) WHERE r.id=?').get(id)
   check(r)
   const a=attachV3(parseRow(r))
+  if(Array.isArray(a.context.work_revisions)&&a.context.source_key?.startsWith('douyin-digest:')){
+   const byRevision=db.prepare("SELECT r.id,json_extract(r.data,'$.title') AS title FROM revision r JOIN visible v ON v.slug=r.slug WHERE r.id=?")
+   a.douyinWorks=a.context.work_revisions.filter(id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id))
+    .map(id=>byRevision.get(id)).filter(Boolean)
+  }
   a.stories=stories(a)
   a.edition=params.get('edition')
   a.versions=db.prepare('SELECT id,created,changes FROM revision WHERE slug=? ORDER BY rowid DESC').all(a.slug)

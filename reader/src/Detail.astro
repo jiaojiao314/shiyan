@@ -143,6 +143,10 @@ const tags={receive:'收件',local:'本机投放',correct:'更正',supplement:'�
 {b.regions?.length>0&&<details class="regions"><summary>展开文字 · 划线与页内定位</summary>{b.regions.map((r,j)=><div><button data-region={j}>定位 ↗</button><p class="line" data-offset={b.text.indexOf(r.text)} id={'t'+i+'-'+j}>{r.text}</p></div>)}</details>}
 </section>)}
 </article>
+{a.douyinWorks?.length>0&&<details class="copy">
+ <summary>查看本期依据 · {a.douyinWorks.length} 篇精读</summary>
+ <ol>{a.douyinWorks.map(w=><li><a href={'/'+w.id+'.html'}>{w.title}</a></li>)}</ol>
+</details>}
 <aside id="rail"><button id="drawer">目录与批注 ↑</button><div>
 <h3>目录</h3><div class="toc">{a.blocks.map((b,i)=>b.type==='heading'?<a href={'#b'+i}>{b.text}</a>:b.type==='page'?<a href={'#b'+i}>{b.src&&<img loading="lazy" src={'/'+(b.thumb||b.src)} alt=""/>}第 {b.page} 页</a>:null)}
 {!a.blocks.some(b=>['heading','page'].includes(b.type))&&<a href="#b0">正文</a>}</div>

@@ -1,4 +1,5 @@
 import {render} from './render.mjs'
+import {watchDouyin} from './douyin.mjs'
 import {watch,guard,enqueue,destination,recordFailedUploadJob} from './ingest.mjs'
 import {drop,folder,supported} from './build.mjs'
 import {handleV3InboxHttp,createInboxProcessor} from './v3_inbox.mjs'
@@ -860,5 +861,6 @@ if(process.argv[1]===new URL(import.meta.url).pathname){
   fs.writeFileSync(tmp,url,{mode:0o600,flag:'wx'})
   fs.renameSync(tmp,home+'/preview.url')
   console.log('拾研 · '+url)
+  watchDouyin(db)
  })
 }
