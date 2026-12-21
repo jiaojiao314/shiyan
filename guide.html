@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾研复现指南 · v0.1.0</title>
+<style>
+:root{color-scheme:light;--ink:#182b26;--bg:#f6f4ee;--accent:#185848;--line:#cbd5cb;--muted:#465750}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.72 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:55rem;margin:auto;padding:3.8rem 1.4rem}
+header{padding:1.1rem 0 2.4rem;border-bottom:1px solid var(--line)}h1{font-size:clamp(2.3rem,8vw,4.6rem);line-height:1.08;margin:.45em 0 .3em;letter-spacing:-.035em}header p{margin:0;color:var(--muted)}h2{margin:0 0 .6rem;font-size:1.65rem}h3{margin-bottom:.35rem;font-size:1.12rem}
+section{margin:2.5rem 0}p{margin:.55rem 0}a{color:var(--accent);text-underline-offset:.2em}nav{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;margin:1rem 0}code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+code{font-size:.91em}pre{overflow:auto;padding:1rem 1.25rem;border-radius:.5rem;background:#e9ede6;color:var(--ink);font-size:.87em}th,td{text-align:left;vertical-align:top;padding:.65rem .7rem;border-bottom:1px solid var(--line)}th{color:var(--accent)}table{border-collapse:collapse;width:100%}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.65rem;padding:0;list-style:none;counter-reset:stage}.flow li{position:relative;background:#e6eee6;padding:.85rem .9rem;border-radius:.5rem;border-top:3px solid #5b907c}.flow strong{display:block}.flow span{font-size:.9em;color:var(--muted)}.caption{font-size:.9em;color:var(--muted)}
+@media print{body{background:white;font-size:11pt}main{padding:0;max-width:100%}h2,h3{break-after:avoid}li,tr,pre{break-inside:avoid}}
+</style>
+</head>
+<body><main>
+<header>
+<p>复现指南 · v0.1.0 · 2026-12-21 部署口径</p>
+<h1>拾研</h1>
+<p>从一次转发，到可查原件、可读分析和可追溯的判断。</p>
+</header>
+<nav aria-label="本页目录"><a href="#design">设计与演进</a><a href="#demo">离线复现</a><a href="#build">从零接入</a><a href="#daily">日常与恢复</a><a href="#reuse">替换与迭代</a></nav>
+
+<section id="design"><h2>设计与演进</h2>
+<p>转发把资料留在聊天里，过几天很难记住原链接、当时的看法和阅读进度。拾研把原件、分析和个人判断按同一条目串起来。文章卡片先保留线索。正文和图片齐全后，补回原条目，检索和引用也能追溯到当时的版本。</p>
+<table><thead><tr><th scope="col">阶段</th><th scope="col">做法和取舍</th></tr></thead><tbody>
+<tr><td>历史方案</td><td>每日定时检查，随后尝试每五分钟本机预检。早期逻辑要求连续核对较长的 Orca 运行历史，旧记录查不到时曾连新通知和定时补查一起挡住。</td></tr>
+<tr><td>当前部署</td><td>快捷指令写本机标记，macOS 文件变化唤醒现有收件任务。北京时间 08:00、13:30、22:00 保留三轮补查。13:30 和 22:00 各轮优先收新消息，再补原件，每轮最多 3 条、10 分钟。五分钟轮询已取消。</td></tr>
+<tr><td>后续设想</td><td>先用本机 SQLite 对账。多机器需要共同抢占、可靠接管，且写入端能拒绝过期持有者时，再评估 etcd 一类协调存储。</td></tr>
+</tbody></table>
+<h3>数据如何流动</h3>
+<ol class="flow" aria-label="从转发到研究档案的四步架构图">
+<li><strong>① 转发与标记</strong><span>授权群收到转发 → 快捷指令追加一条内容无关的标记</span></li>
+<li><strong>② 唤醒与对账</strong><span>文件变化或每日补查 → 读取本机进度 → 受控唤醒收件 Bot</span></li>
+<li><strong>③ 取件与入库</strong><span>核卡片与原链 → 取全文配图 → 分析 → 去重写入并取回执</span></li>
+<li><strong>④ 阅读与回溯</strong><span>本地阅读页 → 检索正文 → 批注 → 挂到议题和对应版本</span></li>
+</ol>
+<p class="caption">定时补查与通知共用收件入口。待补从阅读端回到原条，版本和回执保留在本机。</p>
+</section>
+
+<section id="demo"><h2>先跑一遍离线示例</h2>
+<p>依赖 Python 3.9+（含标准库 SQLite）和任意浏览器。Git 用于继续迭代。演示用虚构文章《社区屋顶雨水花园的三次观察》和一张合成配图，无需企微、模型账号或浏览器扩展。</p>
+<pre><code>cd shiyan-v0.1.0
+python3 code/walkthrough.py
+# 看到“通过”后，打开 demo-state/index.html</code></pre>
+<p>ZIP 解压后的根目录为 <code>shiyan-v0.1.0/</code>。Git bundle 则用下面的命令克隆。已有同名目录时选一个新目录。想重跑，用一个全新演示目录作为参数。</p>
+<pre><code>git clone --branch main ./shiyan-v0.1.0.bundle shiyan
+cd shiyan
+git switch --detach v0.1.0
+python3 code/walkthrough.py demo-state-repro</code></pre>
+<table><thead><tr><th scope="col">看到什么</th><th scope="col">对应现网哪一步</th></tr></thead><tbody>
+<tr><td><code>idle → signaled → ready</code></td><td>空闲不启动模型。新转发后唤醒，有且仅有一轮领取本次目标。</td></tr>
+<tr><td><code>pending</code>，同操作号再次提交返回 <code>duplicate</code></td><td>先收转发卡片和预览，未拿到原件。用同一稳定操作号识别重试。</td></tr>
+<tr><td>执行中收到第 2 条标记，当前轮只确认到 1</td><td>通知批次与文章数量无关。当前轮按领取的快照核对，下一轮接着查第 2 批。</td></tr>
+<tr><td><code>lookup</code> 查到待补，按原条补成 <code>complete</code>，版本从 1 到 2</td><td>演示直接拿合成原件。实践中需确认原链接、完整正文和配图，之后更新原条。</td></tr>
+<tr><td>搜“排水时间”，记录“统一观测口径”，回查“屋顶试验”议题</td><td>明确记录选段、所属条目和版本。再比较建议时，能回看原证据。</td></tr>
+</tbody></table>
+<p>演示的分析已写在虚构原件里，供复现结构用。当前线上由收件 Bot 实读后写分析。演示导出静态阅读页，用命令行检索和批注。现网在浏览器内提供阅读、检索、选段批注和议题入口。演示把配图存进 SQLite，现网备份需带媒体文件。</p>
+<pre><code>python3 code/demo.py --help
+python3 code/demo.py lookup demo:rain-garden
+python3 code/demo.py search 排水时间
+python3 code/demo.py issue 屋顶试验</code></pre>
+</section>
+
+<section id="build"><h2>从零接上实际收件</h2>
+<h3>1. 布置职责和目录</h3>
+<p>一台保持可用的 macOS 主机配企业微信客户端、快捷指令、任务运行器、可合法保存离线网页的浏览器工具和阅读服务。现网用 Orca 启收件、用 Ego Lite 取网页、用本机读写端保存内容。生产读写端、转换器、操作约束及各自的版本需要团队另行选定和部署。演示入口是可独立运行的协议样例。</p>
+<pre><code>shiyan/          共享仓、指南、演示、模板
+local-private/
+  signal/        通知标记、核对进度、持有状态
+  capture/       临时原件及附件
+  ledger/        原事件、原操作与回执对照
+  library/       SQLite、媒体及阅读服务
+  backups/       一致备份，权限随原件</code></pre>
+<h3>2. 用快捷指令写信号</h3>
+<p>把触发限制在有权限的指定来源。快捷指令收到通知后只调用受控的本机追加动作，首条写 <code>WEWORK_TARGET_DIRTY</code>，后续加换行和同样一条。保持写入串行，监听程序只承认完整标记。历史截断或被替换时，从最后可信群进度重叠补查，再建立新基线。单条标记只代表有变化，可能对应多条真实资料，也可能只有重复转发。</p>
+<h3>3. 绑定系统监听与定时补查</h3>
+<p>复制 <code>config/adapter.example.json</code> 和 <code>config/launchagent.example.plist</code>，换成自己的私有路径及受控派发命令。模板把三次补查与文件变化合写在一个 LaunchAgent 里。现网把 08:00、22:00 放在 Orca 定时任务，13:30 与文件监听放在 macOS。若采用模板，三次补查只配一份，适配器在定时时段独立判断是否该查。LaunchAgent 的日历时间由主机时区解释。</p>
+<pre><code># 填好 adapter/config 及私有目标后运行
+plutil -lint "$HOME/Library/LaunchAgents/local.example.inbox-watch.plist"
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.example.inbox-watch.plist"
+launchctl print "gui/$(id -u)/local.example.inbox-watch"</code></pre>
+<p>预期看到文件监听和三个日历事件已注册。用测试来源发一次，确认同一时间只有一个收件任务。macOS 未登录、休眠或通知同步延迟会影响即时性。唤醒后读取当前标记，并保留定时补查。当前已观察过一次约一秒内从本机标记到任务派发的样本，实际取文和入库用时另计。</p>
+<h3>4. 实现派发适配器与完成回报</h3>
+<p>适配器读取本机账本，比较最新目标和已核对边界。先领取快照并确认没有在途，再调用本地任务运行器。现网的立即运行入口会跳过定时预检，所以文件监听先做本机准入，收件 Bot 开始时还要领取本轮令牌。定时路径走预检，随后使用同一轮次回报。等待派发确认的状态要持久化。接口超时后先看是否已存在本次运行，避免在途并发和误重投。实际收件结束才报告群覆盖进度，文章回执另记。</p>
+<p>本机可用文件变化、受控命令或同类系统事件。其他平台也可以替换成内部任务队列。替换时保留固定任务、快照、互斥、超时查询和完成回报的语义。</p>
+<h3>5. 取件、分析并写入</h3>
+<p>以《社区屋顶雨水花园的三次观察》为例。进入授权群确认转发卡片，复制原链接并核对来源。用配置好的浏览器打开原页，读到文末、加载全部图片并导出完整离线 HTML，例如 SingleFile 兼容格式。分析区分原文事实、作者主张和自己的判断，留下可复核依据。锁屏、链接缺失、图片不完整或需要人机验证时，按实际情况登记待补，等人工在正常页面完成验证或提供合法原件。</p>
+<p>现网使用授权收件端的 <code>./run lookup</code> 查初收号当前态，<code>./run receive &lt;清单.jsonl&gt;</code> 送件，逐行核回执。源键要稳定，例如公众号按原始身份字段组合，文件按内容摘要。保留原操作事件号、原投递内容和附件摘要。档案已存在时用 <code>supplement</code> 指向初收号，带核准的当前版本作为 <code>previous</code>，为新补件分配独立操作号。同号异内容要拒绝。收到历史重放回执时，另查当前版本。以下示例只运行分享包协议。</p>
+<pre><code>python3 code/demo.py plan --slot example-day-2200
+# 用输出 holder 执行本轮操作，先用 lookup 确认目标
+python3 code/demo.py lookup demo:rain-garden
+python3 code/demo.py finish HOLDER checked</code></pre>
+<p>打开阅读端核对首页和详情，确认正文、配图和来源。批注锚定原版本，议题只引用主动挂入的选段和判断。待补文章留在收件箱。部分导出仍算待补，完整回执和用户入口同时核对后才消项。</p>
+</section>
+
+<section id="daily"><h2>补件、故障与备份</h2>
+<ul>
+<li><strong>待补：</strong> 13:30、22:00 在原收件轮之后，按初收号查当前态。优先有可信原链或可用原件的条目。反复打不开的条目记录原因和下一步，需要验证或文件时集中交本人处理。</li>
+<li><strong>故障：</strong> 按信号→在途→回执→展示顺序诊断。派发成功但页面 503 时先恢复服务和依赖。在旧轮终结后按原事件查账，确认缺失才续交。找不到原操作材料时保持待核。</li>
+<li><strong>备份：</strong> 在一致快照或停止写入的条件下备份库、媒体、索引与恢复所需的最小配置。先确认备份包含相应的 SQLite 提交，恢复至新目录核件数、随机抽查原文和媒体，并核查权限。分享包示例的 <code>python3 code/demo.py backup demo-state/backup-second.sqlite</code> 仅备份演示库。</li>
+</ul>
+</section>
+
+<section id="reuse"><h2>复用与迭代</h2>
+<p>补件用条目和原版本，转写用媒体内容摘要及转写版本，索引用输入版本和索引版本。这些工作都可以用“期望版本是否已完成”驱动。可替换的部分包括消息入口、操作系统监听器、任务执行器、浏览器保存工具、模型和阅读端。换一项时先用合成资料把回执、冲突、未决和恢复走通，再使用获准来源。</p>
+<p>本项目的 ZIP、Git bundle 与此指南按 v0.1.0 编排。分享授权及公开许可证待定。</p>
+</section>
+</main></body></html>

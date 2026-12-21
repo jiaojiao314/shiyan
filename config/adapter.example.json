@@ -1,0 +1,13 @@
+{
+  "status": "template_only",
+  "marker_path": "<本机私有目录>/pending.txt",
+  "signal": "WEWORK_TARGET_DIRTY",
+  "watch": "launchd WatchPaths",
+  "runner": "<本机受控派发适配器的绝对路径>",
+  "zone": "Asia/Shanghai",
+  "fallback_times": ["08:00", "13:30", "22:00"],
+  "supplement_times": ["13:30", "22:00"],
+  "max_supplements_per_run": 3,
+  "supplement_budget_minutes": 10,
+  "receipt_states": ["pending", "partial", "complete", "unconfirmed"]
+}

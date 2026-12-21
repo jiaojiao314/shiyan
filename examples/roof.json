@@ -1,0 +1,11 @@
+{
+  "source_key": "demo:rain-garden",
+  "title": "社区屋顶雨水花园的三次观察",
+  "url": "https://example.invalid/rain-garden",
+  "preview": "合成转发卡片。试验记录关注雨量和排水时间。",
+  "paragraphs": [
+    "本例为虚构资料。记录员在三次降雨后分别记录雨量和排水时间，并保留每次观察的照片。",
+    "可核实的结论是记录应统一观测口径。样本不足，不能判断雨水花园能降低多少积水风险。"
+  ],
+  "image": "roof.svg"
+}
