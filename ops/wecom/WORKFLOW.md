@@ -15,12 +15,12 @@ git --no-optional-locks branch --show-current
 TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S %z'
 umask 077
 export SHIYAN_HOME="$HOME/.local/share/shiyan-library"
-export PATH="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH"
-node -v
+# 在已选用阅读服务对应的独立 Node 22 LTS 的终端执行
+test "$(node -v)" = "v$(cat .nvmrc)" || exit 1
 ./shiyan wecom plan
 ```
 
-以上环境只在本轮进程中导出。后续每次新 shell 重设同样环境。不修改系统 Node、shell 启动文件或监听服务。曾实测独立 Node 24.22.3 可用，系统其他 Node 在转换沙箱中可能失败。`wecom` 子命令自己定位独立 Node 24，核对本机私有目录、运行中阅读进程及其原库、当前工作区、端口和 `X-Shiyan-Wecom` 的 v2 构建指纹。常驻服务在加载时按 `ops/wecom/release.txt` 计算，CLI 每次重新计算。核对 `plan.release` 与 Home 审核留档的值，服务与磁盘一致只说明版本一致，不能代替任务授权。`plan` 只读。任何前检失败都不要试写、启动服务、改代码或换库。
+以上环境只在本轮进程中导出。后续每次新 shell 重设同样环境。不修改系统 Node、shell 启动文件或监听服务。发布验证固定使用 `.nvmrc` 中的独立 Node 22.22.3。`wecom` 先比对 PATH 中的 Node 与阅读服务实际加载的可执行文件，检查 Node 22 LTS 版本，并在 `plan.node_version` 返回版本号。继续核对本机私有目录、运行中阅读进程及其原库、当前工作区、端口和 `X-Shiyan-Wecom` 的 v2 构建指纹。常驻服务在加载时按 `ops/wecom/release.txt` 计算，CLI 每次重新计算。核对 `plan.release` 与 Home 审核留档的值，服务与磁盘一致只说明版本一致，不能代替任务授权。`plan` 只读。任何前检失败都不要试写、启动服务、改代码或换库。
 
 保留 plan 的输出。`prior` 是最近一次核对序号，`through` 是上次完整覆盖的截止，初始值只是起点，`from` 是本轮必须查到的下界。首次从上海 2026-12-28 零点开始，之后回叠一分钟。回叠日有仅知日期的分享时自动回到当日零点，核到该日开头及该行。若本轮才看到这种记录，重查 plan，按变早的 from 补齐范围，不补齐只能报未覆盖。`known` 是本窗口已登记事件、绑定修订、原号及核验状态，`gaps` 列上次完整覆盖以来每个未决窗口。不要根据历史记录猜测这次看到了哪些分享。先核实 `active=false`、没有旧 signal 或其他人在操作桌面，才继续。
 

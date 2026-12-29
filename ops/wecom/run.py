@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -13,7 +14,6 @@ project = Path(__file__).resolve().parents[2]
 production = Path.home() / ".local/share/shiyan-library"
 root = Path(os.environ["SHIYAN_HOME"])
 reader = root / "reader"
-node = Path.home() / ".cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node"
 
 
 def require(ok, message):
@@ -71,8 +71,6 @@ def run():
     require(root.is_absolute() and reader.resolve(strict=True) == reader and
             all(p.stat().st_uid == os.getuid() and not p.stat().st_mode & 0o077
                 for p in (root, reader)), "需要本机私有拾研库")
-    require(node.is_file() and subprocess.check_output([node, "--version"], text=True).startswith("v24."),
-            "需要已核验的独立 Node 24")
     address = (reader / "preview.url").read_text().strip()
     match = re.fullmatch(r"http://127\.0\.0\.1:(\d+)/", address)
     require(match, "请先核对本机阅读服务")
@@ -83,6 +81,15 @@ def run():
     require(pid.isdigit() and pid == lsof("-t", "-a", "-p", pid, str(reader / "reader.sqlite"))
             and "n"+str(project / "reader") in lsof("-a", "-p", pid, "-d", "cwd", "-Fn").splitlines(),
             "阅读服务与工作区或原库不一致")
+    # Never run a PATH candidate until it matches the active reader's executable.
+    executable = shutil.which("node")
+    require(executable and os.path.isabs(executable), "请按 .nvmrc 配置独立 Node 22 LTS")
+    node = Path(executable).resolve(strict=True)
+    require("n"+str(node) in lsof("-a", "-p", pid, "-d", "txt", "-Fn").splitlines(),
+            "企微与阅读服务须使用同一个 Node 可执行文件")
+    version = subprocess.check_output([node, "--version"], env={"PATH": "/usr/bin:/bin"}, text=True).strip()
+    match = re.fullmatch(r"v22\.(\d+)\.\d+", version)
+    require(match and int(match[1]) >= 22, "需要 Node 22 LTS（22.22.0 起），请按 .nvmrc 切换版本")
     conn = http.client.HTTPConnection("127.0.0.1", int(port), timeout=8)
     conn.request("HEAD", "/style.css")
     response = conn.getresponse()
@@ -108,7 +115,8 @@ def run():
     result = subprocess.run([node, "wecom.mjs", *args], cwd=project / "reader", env=env, pass_fds=(fd,),
                             stdout=subprocess.PIPE if args == ["plan"] else None)
     if args == ["plan"] and result.returncode == 0:
-        print(json.dumps(dict(json.loads(result.stdout), active=active, release=release), ensure_ascii=False))
+        print(json.dumps(dict(json.loads(result.stdout), active=active, release=release, node_version=version),
+                         ensure_ascii=False))
     return result.returncode
 
 

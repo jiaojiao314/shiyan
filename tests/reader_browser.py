@@ -44,7 +44,20 @@ def wecom(page, base, env):
         return json.loads(subprocess.check_output([CLI, "wecom", *args], env=env, timeout=30))
 
     plan = run("plan")
+    assert plan["node_version"] == subprocess.check_output(["node", "-v"], env=env, text=True).strip()
+    assert plan["node_version"].startswith("v22.")
+    print("PASS 企微与阅读端共用", plan["node_version"])
     assert not plan["active"] and not plan["known"]
+    # A different PATH must be rejected before the CLI executes that binary.
+    other = Path(env["SHIYAN_HOME"]).parent / "other"
+    other.mkdir()
+    candidate = other / "node"
+    candidate.write_text('#!/bin/sh\ntouch "$SHIYAN_HOME/unexpected-node"\n')
+    candidate.chmod(0o700)
+    mismatch = subprocess.run([CLI, "wecom", "plan"], env=dict(env, PATH=str(other) + ":" + env["PATH"]),
+                              capture_output=True, text=True, timeout=30)
+    assert mismatch.returncode != 0 and "同一个 Node" in mismatch.stderr
+    assert not (Path(env["SHIYAN_HOME"]) / "unexpected-node").exists()
     folder = Path(env["SHIYAN_HOME"]) / "wecom" / "synthetic"
     folder.mkdir(parents=True)
 
@@ -94,7 +107,7 @@ def main():
     if not __debug__:
         raise RuntimeError("Run browser checks without Python optimization")
     parser = argparse.ArgumentParser()
-    parser.add_argument("--wecom", action="store_true", help="also exercise the Node 24 WeCom CLI")
+    parser.add_argument("--wecom", action="store_true", help="also exercise the WeCom CLI on the reader's Node 22 LTS")
     args = parser.parse_args()
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as tmp:
