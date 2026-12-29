@@ -2,8 +2,25 @@ import { createHash } from 'node:crypto'
 
 export const NORM_VERSION = 'v1'
 
-export const INTERNAL_BOTS = Object.freeze(['reviewer'])
-export const BOT_NAME_TO_ID = Object.freeze({reviewer: 'reviewer'})
+export const INTERNAL_BOTS = Object.freeze(['02', '03', '05', '07', '09'])
+
+export const BOT_NAME_TO_ID = Object.freeze({
+  '02': '02',
+  '02-IT投标': '02',
+  '02-IT投标-MiniM4': '02',
+  '03': '03',
+  '03-线索研究': '03',
+  '03-线索研究-MiniM4': '03',
+  '05': '05',
+  '05-AI研究': '05',
+  '05-AI研究-MiniM4': '05',
+  '07': '07',
+  '07-创意策划': '07',
+  '07-创意策划-MiniM4': '07',
+  '09': '09',
+  '09-研发经理': '09',
+  '09-研发经理-MiniM4': '09',
+})
 
 export const DEFAULT_ALIASES_SPEC =
   'rag=检索增强生成,截标时间=投标截止时间,tco=总拥有成本,asr=语音识别,ocr=光学字符识别,灾备演练=灾难恢复演练,ml=机器学习,sla=服务等级协议,个保影响评估=个人信息保护影响评估,poc=概念验证'
@@ -638,7 +655,7 @@ export function searchBot(db, { botId, query, asOfSec, nowSec, limit = 5 }) {
 }
 
 /**
- * Local owner search for reader `/find` (supports 1-2 char CJK, T2S, casefold, units, aliases, FTS5).
+ * Local owner search for 18784 reader `/find` (supports 1-2 char CJK, T2S, casefold, units, aliases, FTS5).
  */
 export function searchOwner(db, query, { limit = 20, asOfSec, includePrivate = false } = {}) {
   const normQ = normalizeText(query)

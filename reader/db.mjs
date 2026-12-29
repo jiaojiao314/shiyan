@@ -6,13 +6,8 @@ import {initSearchSchema,backfillFromReaderDb,INTERNAL_BOTS} from './v3_search.m
 import {initEditorialSchema} from './v3_editorial.mjs'
 import {cleanMarkdownExcerpt} from './v3_ingest_guard.mjs'
 process.umask(0o077)
-const configuredRoot=process.env.SHIYAN_HOME
-check(configuredRoot&&path.isAbsolute(configuredRoot))
-export const root=path.normalize(configuredRoot)
-const rootStat=fs.lstatSync(root)
-check(root!==path.parse(root).root&&fs.realpathSync(root)===root&&rootStat.isDirectory()
- &&rootStat.uid===process.getuid()&&!(rootStat.mode&0o077))
-check(fs.readFileSync(path.join(root,'.shiyan-local'),'utf8')==='shiyan-local-v1\n')
+export const root=path.resolve(process.env.SHIYAN_HOME)
+check(/^\/Users\/macmini_ai-agent\/shiyan-v2-85(\/|$)/.test(root)&&fs.realpathSync(root)===root)
 export const home=path.join(root,'reader')
 export const key=()=>randomBytes(24).toString('hex')
 export const hash=s=>createHash('sha256').update(s).digest('hex')
@@ -48,11 +43,6 @@ export function dbOpen(){
  CREATE VIEW IF NOT EXISTS visible AS SELECT s.* FROM source s WHERE s.slug NOT IN (SELECT slug FROM hidden) AND EXISTS(SELECT 1 FROM event e WHERE s.slug=e.slug);
  CREATE TABLE IF NOT EXISTS files(revision TEXT REFERENCES revision,name TEXT,PRIMARY KEY(revision,name));
  CREATE INDEX IF NOT EXISTS by_name ON files(name);
- CREATE TABLE IF NOT EXISTS wecom_share(event TEXT PRIMARY KEY, slug TEXT NOT NULL REFERENCES source, shared TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS wecom_binding(event TEXT PRIMARY KEY REFERENCES wecom_share, revision TEXT NOT NULL REFERENCES revision, identity TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS wecom_note(revision TEXT PRIMARY KEY REFERENCES revision, data TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS wecom_window(id INTEGER PRIMARY KEY, start TEXT NOT NULL, until TEXT NOT NULL,
-  status TEXT NOT NULL, visible INTEGER NOT NULL, missing INTEGER NOT NULL, undated INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS job(id TEXT PRIMARY KEY,filename TEXT,target TEXT,previous TEXT,status TEXT,reason TEXT,created TEXT);
  CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY,value TEXT);
  CREATE TABLE IF NOT EXISTS reading(slug TEXT PRIMARY KEY REFERENCES source,done INTEGER,created TEXT);
@@ -109,7 +99,7 @@ export function dbOpen(){
  );
  CREATE TABLE IF NOT EXISTS v3_ro_bot_token(
   token_id TEXT PRIMARY KEY,
-  bot_id TEXT NOT NULL CHECK(bot_id IN ('reviewer')),
+  bot_id TEXT NOT NULL CHECK(bot_id IN ('02','03','05','07','09')),
   token_sha TEXT NOT NULL UNIQUE,
   label TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -130,7 +120,6 @@ export function dbOpen(){
   }
  }
  ensureCols('position',[['block_index','INTEGER'],['total_blocks','INTEGER'],['percent','INTEGER'],['excerpt','TEXT']])
- ensureCols('wecom_window',[['audit','TEXT']])
  ensureCols('annotation',[['source_slug','TEXT'],['anchor_kind',"TEXT DEFAULT 'text_span'"],['anchor_json','TEXT'],['previous_anchor_json','TEXT']])
  ensureCols('evidence',[['rationale',"TEXT DEFAULT ''"],['source_slug','TEXT'],['revision_id','TEXT']])
  ensureCols('judgment_version',[['evidence_ids_json',"TEXT DEFAULT '[]'"],['trigger_note',"TEXT DEFAULT ''"]])
@@ -164,7 +153,7 @@ export function dbOpen(){
   WHERE e.gone IS NULL LIMIT 1
  `).get()
  const activePermits=db.prepare(`
-  SELECT count(*) n FROM permit WHERE issue='shared' AND until_s>? AND bot IN ('reviewer')
+  SELECT count(*) n FROM permit WHERE issue='shared' AND until_s>? AND bot IN ('02','03','05','07','09')
  `).get(nowSec)?.n||0
  if(missingRev||hiddenActive||activePermits<INTERNAL_BOTS.length){
   backfillFromReaderDb(db,{issue:'shared',bots:INTERNAL_BOTS,grantBots:true,nowSec})
@@ -181,11 +170,7 @@ export function atomic(db,fn){
 export function check(ok){if(!ok)throw Error('invalid')}
 function field(v,n=5000){check(typeof v==='string'&&v.trim()&&v.length<=n&&!v.includes('\0'));return v}
 export function computeBlockProgress(dataObj,blockId){
- let blocks=Array.isArray(dataObj?.blocks)?dataObj.blocks:[]
- if(dataObj?.douyin){
-  const original=blocks.find(b=>b.id===blockId)?.dyOriginal
-  blocks=blocks.filter(b=>b.dyOriginal===original)
- }
+ const blocks=Array.isArray(dataObj?.blocks)?dataObj.blocks:[]
  const total_blocks=blocks.length
  const idx=blocks.findIndex(b=>b&&b.id===blockId)
  if(idx<0||total_blocks===0)return {block_index:0,total_blocks,percent:0,excerpt:''}

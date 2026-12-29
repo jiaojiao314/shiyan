@@ -2,7 +2,7 @@
 const {items,featured,cleanExcerpt}=Astro.props
 const stripMd=typeof cleanExcerpt==='function'?cleanExcerpt:(s=>String(s??''))
 const main=featured||items[0],rest=items.filter(a=>a!==main).slice(0,3)
-const label=a=>a.isDouyin?'抖音收藏　/　精读':(a.isWecomText?'企微文字消息':({article:'文章',video:'视频',audio:'音频',pdf:'文档',text:'文字'}[a.kind]||'材料'))+'　/　'+(!a.complete?'历史摘录 · 待补原件':a.grade==='asr'?'机转待校':'本地原件')
+const label=a=>(a.isWecomText?'企微文字消息':({article:'文章',video:'视频',audio:'音频',pdf:'文档',text:'文字'}[a.kind]||'材料'))+'　/　'+(!a.complete?'历史摘录 · 待补原件':a.grade==='asr'?'机转待校':'本地原件')
 const internal=/(?:\d+\s*[/／]\s*e\d+|\be\d+\b|legacy-\d+|[a-f0-9]{32,64}|采集|抓取|提取过程|页面加载|待补原件|截图|转写过程|本次抽样|验证页面|访问受限|https?:\/\/)/i
 const fmtTime=t=>{
  if(!t)return ''
@@ -13,13 +13,14 @@ function passage(text,minLen=12){
  if(typeof text!=='string')return ''
  const cleaned=stripMd(text)
  const lines=cleaned.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
- return lines.find(s=>s.length>=minLen&&!internal.test(s))||''
+ // A numbered context window is article content, not a capture log.
+ return lines.find(s=>s.length>=minLen&&!internal.test(s.replace(/(?:最近(?:的)?|查看|关注|读取|看)\s*\d+\s*张截图/g,'画面')))||''
 }
 function summary(a){
  if(a.complete){
   const body=a.blocks.filter(b=>b.type!=='heading')
   const excerpt=body.map(b=>passage(b.text,12)).find(Boolean)||body.map(b=>passage(b.text,4)).find(Boolean)||''
-  const note=passage(a.context?.message,4)
+  const note=/(?:卡片可见摘要|目前只核到这条摘要|未把它当作正文分析|未读正文和配图)/.test(a.context?.message||'')?'':passage(a.context?.message,4)
   return {excerpt,note:note&&note!==excerpt?note:''}
  }
  const l=a.legacy,h=l?.history?.find(h=>h.version===l.version)
@@ -44,7 +45,7 @@ const more=items.filter(a=>a!==main&&!rest.includes(a))
 <h1><a href={'/'+main.id+'.html'}>{main.title}</a></h1>
 <div class="credit">{source(main)}</div>
 {copy.analysis&&<p><em>旧 AI · 待考虑</em>{trim(copy.analysis,135)}</p>}
-{copy.note&&<p><em>精读摘要</em>{trim(copy.note,135)}</p>}
+{copy.note&&<p><em>精读摘要</em>{trim(copy.note,180)}</p>}
 <div class="card-actions"><a class="read" href={main.progress&&!main.read?main.progress.href:'/'+main.id+'.html'}>{main.progress&&!main.read?'继续阅读':main.complete?'打开阅读':'查看摘录与依据'}　↗</a><button type="button" class="read-toggle" data-read-toggle data-rev={main.id} aria-pressed={main.read?'true':'false'}>{main.read?'已读 · 标为未读':'标为已读'}</button></div></div>
 {(main.cover||copy.excerpt)&&<a class="visual" href={'/'+main.id+'.html'}>{main.cover?<figure><img src={'/'+main.cover} alt={main.caption||main.title}/><figcaption>{main.caption}</figcaption></figure>:<blockquote><small>{!main.complete?'历史摘录':main.grade==='asr'?'机转 · 未校':'原文选段'}</small><br/>{trim(copy.excerpt,104)}</blockquote>}</a>}
 </article>
@@ -60,4 +61,4 @@ const more=items.filter(a=>a!==main&&!rest.includes(a))
 <div class="card-actions"><a class="btn-link" href={a.progress&&!a.read?a.progress.href:'/'+a.id+'.html'}>{a.progress&&!a.read?'继续阅读 ↗':a.complete?'打开阅读 ↗':'查看摘录 ↗'}</a><button type="button" class="read-toggle" data-read-toggle data-rev={a.id} aria-pressed={a.read?'true':'false'}>{a.read?'已读 · 标为未读':'标为已读'}</button></div>
 </div></article>
 })}</div>}
-{more.length>0&&<details><summary>更多材料 · {more.length}</summary>{more.map(a=><h3><a href={'/'+a.id+'.html'}>{a.title}</a></h3>)}</details>}
+{more.length>0&&<details><summary>更多材料 · {more.length}</summary>{more.map(a=>{const c=summary(a);return <article data-rev={a.id}><h3><a href={'/'+a.id+'.html'}>{a.title}</a></h3>{c.note&&<p><em>精读摘要　</em>{trim(c.note,96)}</p>}</article>})}</details>}

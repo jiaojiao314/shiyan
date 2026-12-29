@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+umask 077
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+NODE_BIN="/Users/macmini_ai-agent/.nvm/versions/node/v22.22.0/bin/node"
+if [ ! -x "$NODE_BIN" ]; then
+  NODE_BIN=$(command -v node)
+fi
+unset NODE_PATH
+exec "$NODE_BIN" --disable-warning=ExperimentalWarning "$SCRIPT_DIR/shiyan-ro.mjs" "$@"

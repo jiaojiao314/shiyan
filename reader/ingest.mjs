@@ -80,6 +80,8 @@ function prior(db,id,digest){
  requireValue(row.digest===digest,'event_conflict')
  return receipt(db,'duplicate',row.revision)
 }
+const isMpCard=x=>x.kind==='article'&&String(x.source_key||'').startsWith('wecom-mp:')&&/^https:\/\/mp\.weixin\.qq\.com\//.test(x.source_url||'')
+const previewOnly=s=>/(?:卡片可见摘要|目前只核到|未把它当作正文分析|仅见卡片预览|未读正文|未读取正文|原文未读|人机验证页|待补原件)/.test(String(s||''))
 function validate(x,migration){
  check(x&&typeof x==='object'&&!Array.isArray(x))
  if('version' in x)check([1,'v1','1'].includes(x.version))
@@ -102,7 +104,7 @@ function validate(x,migration){
   const inlineText=isWecomTextRecord(x)&&!x.attachment&&typeof (x.text||x.message)==='string'&&(x.text||x.message).trim().length>0&&!(x.text||x.message).trim().startsWith('[线索卡]')
   check(x.status!=='complete'||x.attachment||inlineText)
  }else{
-  check(x.attachment&&Object.keys(x).every(k=>['op','target','previous','event_id','attachment','source_key','source_url','source_label','sha256','v','version'].includes(k)))
+  check(x.attachment&&Object.keys(x).every(k=>['op','target','previous','event_id','attachment','source_key','source_url','source_label','sha256','v','version','article_summary'].includes(k)))
  }
  if(x.source_url!=null)check(typeof x.source_url==='string'&&link(x.source_url))
  if(x.attachment!=null)check(typeof x.attachment==='string'&&supported.test(x.attachment))
@@ -124,7 +126,7 @@ function decodeHtmlAttrUrl(raw){
 }
 // A SingleFile, Ego Lite, MOTW, canonical, or og:url hint can only veto a conflicting
 // explicit association. Never publish its raw query string or use it to select a target.
-export function verifySource(material,url,canonicalize){
+export function verifySource(material,url){
  const expectedUrl=normalizeLink(url)
  if(!expectedUrl||material?.kind!=='article')return
  const buf=Buffer.alloc(65536)
@@ -149,7 +151,7 @@ export function verifySource(material,url,canonicalize){
  }else{
   raw=decodeHtmlAttrUrl(raw)
  }
- const source=normalizeLink(canonicalize?canonicalize(raw):raw)
+ const source=normalizeLink(raw)
  requireValue(source&&baseLink(source)===baseLink(expectedUrl),'target_conflict')
  const actual=new URL(source),expected=new URL(expectedUrl)
  if(expected.hostname==='mp.weixin.qq.com'&&expected.pathname==='/s'){
@@ -160,7 +162,7 @@ export function verifySource(material,url,canonicalize){
   }
  }else requireValue(actual.search===expected.search,'target_conflict')
 }
-function commit(db,{id,fingerprint,slug,x,material,previous,payload,action,rawDownload=null,rawSha=null,convertError=null,canonicalize}){
+function commit(db,{id,fingerprint,slug,x,material,previous,payload,action,rawDownload=null,rawSha=null,convertError=null}){
  const replay=prior(db,id,fingerprint)
  if(replay)return replay
  const before=current(db,slug)
@@ -178,20 +180,27 @@ function commit(db,{id,fingerprint,slug,x,material,previous,payload,action,rawDo
    for(const k of ['source_key','source_label','source_url']){
     if(x[k]!=null)requireValue(typeof x[k]==='string'&&(!ctx[k]||x[k]===ctx[k]),'target_conflict')
    }
-   x={...ctx,...Object.fromEntries(['source_key','source_label','source_url'].filter(k=>x[k]!=null).map(k=>[k,x[k]])),status:'complete',reason:null}
-   // Only a caller that verified this exact source may remove tracking parameters.
-   if(canonicalize)x.source_url=canonicalize(ctx.source_url)
+   // Optional reviewed note only on the first full article. Never replace a prior message.
+   let message=ctx.message
+   if('article_summary' in x){
+    requireValue(isMpCard(ctx)&&ctx.message==null&&typeof x.article_summary==='string'&&x.article_summary.trim().length>=12&&x.article_summary.length<=4096&&!previewOnly(x.article_summary),'summary_review')
+    if(material?.kind==='article'&&material.snapshot&&material.grade==='full')message=x.article_summary.trim()
+   }
+   x={...ctx,message,...Object.fromEntries(['source_key','source_label','source_url'].filter(k=>x[k]!=null).map(k=>[k,x[k]])),status:'complete',reason:null}
   }
  }
  const l=x.legacy,hidden=l?.withdrawn||l?.revoked
  const url=normalizeLink(x.source_url)
  if(material&&x.kind)requireValue(x.kind===material.kind,'kind_conflict')
- verifySource(material,url,canonicalize)
+ verifySource(material,url)
  const retained=!!material&&x.status==='complete'
  const complete=retained&&material.grade!=='partial'
  const excerpt=l?.excerpt
  const data={slug,context:x,title:x.title||material?.title||'未命名材料',kind:x.kind,author:x.source_label,
   asset_type:material?.asset_type||(isWecomTextRecord(x)?'wecom_text':null),
+  // Keep the public receipt contract stable while retaining a sanitized,
+  // machine-readable converter failure for operators and follow-up repair.
+  convert_error_code:convertError?.conversionCode||null,
   coverage:convertError?'原件已留存，转换解析失败，待补件':(l?.scope||x.reason),
   blocks:excerpt?[{id:'excerpt',type:'paragraph',text:excerpt}]:[],
   ...(retained?material:(rawDownload?{download:rawDownload,sha:rawSha||'',files:[rawDownload]}:{})),
@@ -255,7 +264,7 @@ function commit(db,{id,fingerprint,slug,x,material,previous,payload,action,rawDo
  for(const f of (material?.files||(rawDownload?[rawDownload]:[])))db.prepare('INSERT OR IGNORE INTO files VALUES(?,?)').run(revision,f)
  return receipt(db,'accepted',revision)
 }
-export async function ingest(db,x,base,migration=false,douyin=null,verification=null){
+export async function ingest(db,x,base,migration=false){
  validate(x,migration)
  const file=x.attachment?child(base,x.attachment):null
  if(file)check((fs.statSync(file).mode&0o077)===0&&fs.statSync(file).uid===process.getuid())
@@ -266,9 +275,27 @@ export async function ingest(db,x,base,migration=false,douyin=null,verification=
  const id=migration?internal+':'+fingerprint:internal
  const replay=prior(db,id,fingerprint)
  if(replay)return replay
+ // Keep replays idempotent. Scope local processing evidence to 04's private batches.
+ if(!migration&&!x.op&&isMpCard(x)){
+  if(x.status==='pending')requireValue(x.message==null,'summary_review')
+  else requireValue(!previewOnly(x.message),'summary_review')
+ }
+ const inbox04=!migration&&/\/\.orca\/bots\/bot-4\/memory\/wecom-private\/batches\/inbox04-[^/]+$/.test(base)
+ if(inbox04&&!x.op&&x.kind==='article'){
+  requireValue(fs.existsSync(path.join(base,'attempt.json')),'use_inbox04')
+  if(x.status==='pending')requireValue(x.message==null,'summary_review')
+  if(x.status==='complete')requireValue(typeof x.message==='string'&&x.message.trim().length>=12&&!previewOnly(x.message),'summary_review')
+ }
  const slug=x.op?target(db,x):internal
  const old=current(db,slug)
  if(x.op)requireValue(old&&old.id===x.previous,'stale')
+ if(inbox04&&x.op==='supplement'&&old){
+  const c=JSON.parse(old.data).context
+  if(isMpCard(c)){
+   requireValue(fs.existsSync(path.join(base,'attempt.json')),'use_inbox04')
+   requireValue(!previewOnly(c.message)&&(c.message!=null||'article_summary' in x),'summary_review')
+  }
+ }
  if(migration&&old&&JSON.parse(old.data).complete&&!x.legacy.withdrawn&&!x.legacy.revoked)throw Error('stale')
  // Pre-check format compatibility before staging raw original so protocol/kind conflicts still reject cleanly.
  if(file&&!migration){
@@ -301,6 +328,16 @@ export async function ingest(db,x,base,migration=false,douyin=null,verification=
   }catch(err){
    if(migration)throw err
    convertError=err
+   // Keep plain-text receipts searchable even when the optional converter is
+   // unavailable. Markdown and text files can be parsed by the built-in
+   // block parser without changing the retained original.
+   if(['.md','.markdown','.txt'].includes(path.extname(file).toLowerCase())){
+    try{
+     const parsed=parseMarkdownOrTextBlocks(fs.readFileSync(file,'utf8'),true)
+     material={kind:'text',title:parsed.title,author:'',published:'',grade:'full',warnings:[],blocks:parsed.blocks,files:[rawDownload],download:rawDownload,sha:effectiveSha,ext:path.extname(file).toLowerCase(),complete:true}
+     convertError=null
+    }catch{}
+   }
   }
   check(digest(file)===sha)
  }else if(!migration&&isWecomTextRecord(x)){
@@ -334,23 +371,15 @@ export async function ingest(db,x,base,migration=false,douyin=null,verification=
    effectiveX={...x,kind:'text',status:'complete',reason:null,source_label:x.source_label||'企微文字消息'}
   }
  }
- if(verification)verification.verify(material)
- // Only the local Douyin importer may supply verified original blocks and assets.
- if(douyin&&material){
-  check(material.kind==='text')
-  material.blocks.unshift(...douyin.blocks)
-  material.files.push(...douyin.files)
-  material.douyin=douyin.info
- }
  return atomic(db,()=>{
   const duplicate=prior(db,id,fingerprint)
   if(duplicate)return duplicate
   if(x.op)check(target(db,x)===slug)
-  return commit(db,{id,fingerprint,slug,x:effectiveX,material,previous:migration?old?.id:x.previous,payload:x,action:x.op,rawDownload,rawSha:effectiveSha,convertError,canonicalize:verification?.canonicalize})
+  return commit(db,{id,fingerprint,slug,x:effectiveX,material,previous:migration?old?.id:x.previous,payload:x,action:x.op,rawDownload,rawSha:effectiveSha,convertError})
  })
 }
 function fault(e){
- const allowed=['stale','event_conflict','target_conflict','kind_conflict','already_complete','ambiguous','guard']
+ const allowed=['stale','event_conflict','target_conflict','kind_conflict','already_complete','ambiguous','guard','summary_review','use_inbox04']
  return {
   status:e.message==='ambiguous'?'review':'rejected',
   revision:null,business_status:null,grade:null,
@@ -360,14 +389,7 @@ function fault(e){
 }
 function output(line,result){console.log(JSON.stringify({line,...result}))}
 export function lookup(db,id){
- const row=alias(id)&&(current(db,byId(db,id)||'')||
-  db.prepare("SELECT 1 FROM sqlite_master WHERE name='wecom_binding'").get()&&db.prepare(`SELECT r.id FROM wecom_binding b
-  JOIN wecom_share w USING(event) JOIN revision r ON r.id=b.revision AND r.slug=w.slug
-  JOIN visible v ON v.slug=w.slug WHERE b.event=?`).get(id))
- return lookupRevision(db,row?.id)
-}
-export function lookupRevision(db,revision){
- const row=revision&&db.prepare('SELECT r.id FROM revision r JOIN visible USING(slug) WHERE r.id=?').get(revision)
+ const row=alias(id)&&current(db,byId(db,id)||'')
  if(!row)return {status:'unknown',revision:null,grade:null,state:null,receipt_id:null,item_id:null,version:null,need_reason:null,missing:[]}
  const r=receipt(db,'lookup',row.id)
  return {

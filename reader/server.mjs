@@ -1,5 +1,4 @@
 import {render} from './render.mjs'
-import {watchDouyin} from './douyin.mjs'
 import {watch,guard,enqueue,destination,recordFailedUploadJob} from './ingest.mjs'
 import {drop,folder,supported} from './build.mjs'
 import {handleV3InboxHttp,createInboxProcessor} from './v3_inbox.mjs'
@@ -10,13 +9,7 @@ import http from 'node:http'
 import net from 'node:net'
 import fs from 'node:fs'
 import path from 'node:path'
-import {dbOpen,home,key,hash,atomic,check,state,record,query,day,getIndexStatus} from './db.mjs'
-
-// Pin the loaded build at startup. Reading this per request would let a
-// stale resident process claim the files of a newer deployment.
-const releaseFiles=fs.readFileSync(new URL('../ops/wecom/release.txt',import.meta.url),'utf8').trim().split('\n')
-const wecomRelease='2-'+hash(Buffer.concat(releaseFiles.map(file=>
- Buffer.from(hash(fs.readFileSync(new URL('../'+file,import.meta.url))),'hex'))))
+import {dbOpen,home,key,atomic,check,state,record,query,day,getIndexStatus} from './db.mjs'
 
 function parseIpv4(ip){
  if(!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip))return null
@@ -670,7 +663,6 @@ export function server(db,queueOrSecret,maybeQueue,v3Options){
  const v3Processor=v3Options?.processor||createInboxProcessor(db,v3Options||{})
  const app=http.createServer(async(req,res)=>{
   res.setHeader('X-Shiyan-Reader','85')
-  res.setHeader('X-Shiyan-Wecom',wecomRelease)
   res.setHeader('Cache-Control','no-store')
   res.setHeader('Referrer-Policy','no-referrer')
   res.setHeader('X-Content-Type-Options','nosniff')
@@ -858,16 +850,14 @@ export function server(db,queueOrSecret,maybeQueue,v3Options){
  return app
 }
 if(process.argv[1]===new URL(import.meta.url).pathname){
- const db=dbOpen(),port=Number(process.env.PORT||0),listenHost='127.0.0.1'
+ const db=dbOpen(),port=Number(process.env.PORT||0),listenHost=(process.env.SHIYAN_HOST||'').trim()||'127.0.0.1'
  check(guard(db)&&Number.isInteger(port)&&port>=0&&port<=65535)
  const queue=watch(db),app=server(db,queue)
  app.listen(port,listenHost,()=>{
   const url='http://127.0.0.1:'+app.address().port+'/'
-  console.log(url)
   const tmp=home+'/'+key()
   fs.writeFileSync(tmp,url,{mode:0o600,flag:'wx'})
   fs.renameSync(tmp,home+'/preview.url')
   console.log('拾研 · '+url)
-  watchDouyin(db)
  })
 }

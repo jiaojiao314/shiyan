@@ -14,6 +14,8 @@ import {
 } from './v3_search.mjs'
 
 export const MAX_LINE_BYTES = 8192
+export const DEFAULT_PROD_DB =
+  '/Users/macmini_ai-agent/shiyan-v2-85/ops/production-2193d8090faf/reader/reader.sqlite'
 export const ALLOWED_METHODS = new Set(['search', 'get_evidence', 'get_judgment'])
 const SPOOF_KEYS = new Set(['bot_id', 'bot', 'role', 'as_bot', 'db', 'db_path', 'sql'])
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true })
@@ -783,7 +785,7 @@ async function main() {
 
   const rawBotId = process.env.SHIYAN_RO_BOT_ID || ''
   const botId = resolveTrustedBotId(rawBotId)
-  const dbPath = process.env.SHIYAN_RO_DB
+  const dbPath = process.env.SHIYAN_RO_DB || DEFAULT_PROD_DB
   const timeoutMs = Number(process.env.SHIYAN_RO_TIMEOUT_MS || 5000)
   const busyTimeoutMs = Number(process.env.SHIYAN_RO_BUSY_TIMEOUT_MS || 2000)
 
