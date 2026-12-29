@@ -21,6 +21,13 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Install and verify ffmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            brew install ffmpeg
+          fi
+          ffmpeg -version
+
       - name: Check Node version and macOS sandbox
         run: |
           cmp .nvmrc .node-version
