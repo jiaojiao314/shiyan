@@ -129,6 +129,20 @@ test('单群收件、证据与跨日覆盖',async t=>{
  assert.match(mismatch.status,/待补/)
  assert.equal(dailySources(db,'2026-12-28','2026-12-30').dy.list.length,0)
  assert.equal(db.prepare('select count(*) n from visible').get().n,4)
+ // A relabelled legacy note above is stale. Matching estimates, however, must
+ // remain readable without being counted as confirmed additions.
+ const mixed={date:'2026-12-29',status:'prepared',coverage:'midnight_snapshots',confirmed:[item],
+  boundary_estimates:[{...item,id:'124',display_title:'零点素材'}],
+  cross_day_unassigned:[{...item,id:'125',display_title:'跨日素材'}]}
+ fs.writeFileSync(native+'/2026-12-29.json',JSON.stringify(mixed))
+ fs.unlinkSync(native+'/2026-12-30.json')
+ assert.deepEqual(await syncDouyin(dy),{added:2,skipped:1,failed:0,deferred:0})
+ const mixedDay=dailySources(db,mixed.date,'2026-12-30')
+ assert.equal(mixedDay.dy.status,'日报有日界快照')
+ assert.equal(mixedDay.dy.confirmed,1)
+ assert.deepEqual(mixedDay.dy.list.map(x=>[x.title,x.label]),[
+  [item.display_title,'当日新增'],['零点素材','零点估计'],['跨日素材','收藏日期待定']])
+ assert.deepEqual(mixedDay.wecom,closed)
  assert.deepEqual(db.prepare('pragma foreign_key_check').all(),[])
  assert.equal(db.prepare('pragma quick_check').get().quick_check,'ok')
 })
