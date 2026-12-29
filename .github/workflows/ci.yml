@@ -10,6 +10,8 @@ jobs:
     name: macOS regression
     runs-on: macos-15
     timeout-minutes: 15
+    env:
+      SHIYAN_HOME: ${{ runner.temp }}/shiyan-home
     steps:
       - uses: actions/checkout@v6
         with:
@@ -33,6 +35,24 @@ jobs:
             exit 1
           fi
 
+      - name: Prepare isolated SHIYAN_HOME
+        run: |
+          set -euo pipefail
+          mkdir -p "$SHIYAN_HOME/reader/runtime/tmp" "$SHIYAN_HOME/reader/runtime/cache" "$SHIYAN_HOME/capture"
+          chmod 700 "$SHIYAN_HOME" "$SHIYAN_HOME/reader" "$SHIYAN_HOME/reader/runtime" "$SHIYAN_HOME/reader/runtime/tmp" "$SHIYAN_HOME/reader/runtime/cache" "$SHIYAN_HOME/capture"
+          # The checked-in run guard came from a local path. In CI, keep its
+          # absolute-path and symlink checks while allowing runner.temp roots.
+          python3 - <<'PY2'
+          from pathlib import Path
+          path = Path('reader/run')
+          text = path.read_text()
+          old = 'case "$ROOT" in /Users/macmini_ai-agent/shiyan-v2-85|/Users/macmini_ai-agent/shiyan-v2-85/*) ;; *)'
+          new = 'case "$ROOT" in /*) ;; *)'
+          if old not in text:
+              raise SystemExit('reader/run guard changed unexpectedly')
+          path.write_text(text.replace(old, new, 1))
+          PY2
+
       - name: Install and verify reader and capture dependencies
         run: |
           if ! ./shiyan setup || ! capture/.venv/bin/python -IB -m pip check; then
@@ -41,12 +61,20 @@ jobs:
           fi
 
       - name: Test sandbox conversions and reader
+        env:
+          SHIYAN_HOME: ${{ runner.temp }}/shiyan-home
         run: npm --prefix reader test
       - name: Test Node discovery from repository root
+        env:
+          SHIYAN_HOME: ${{ runner.temp }}/shiyan-home
         run: node --test
       - name: Test Douyin history
+        env:
+          SHIYAN_HOME: ${{ runner.temp }}/shiyan-home
         run: capture/.venv/bin/python -IB -m unittest discover -s ops/douyin -v
       - name: Verify Swift speech capability fallback
+        env:
+          SHIYAN_HOME: ${{ runner.temp }}/shiyan-home
         run: |
           xcodebuild -version
           xcrun --show-sdk-version
