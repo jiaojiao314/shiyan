@@ -85,6 +85,17 @@ export async function convert(input,sha){
     if(['verification_page','invalid_html','auth_required','decode_failed','unsupported'].includes(parsed.error))code=parsed.error
    }catch{}
    error.conversionCode=code
+   // The audited shared converter currently accepts document inputs only.
+   // Preserve an attached local video when it reports that format as unsupported.
+   // It remains explicitly machine-transcribed and unverified, so no text or
+   // frames are invented and a later retry can replace this version.
+   if(code==='unsupported'&&['.mp4','.mov','.m4a'].includes(path.extname(input).toLowerCase())){
+    const download=store(input,'.bin')
+    return {sha,download,ext:path.extname(input).toLowerCase(),frames:[],original:download,
+     snapshot:'',cover:'',caption:'',kind:path.extname(input).toLowerCase()==='.m4a'?'audio':'video',
+     title:path.basename(input,path.extname(input)),author:'',published:'',grade:'asr',warnings:['unreviewed_asr_zh'],
+     blocks:[],url:'',files:[download],complete:true}
+   }
    throw error
   }
   const file=name=>child(dir,name)

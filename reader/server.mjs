@@ -9,7 +9,12 @@ import http from 'node:http'
 import net from 'node:net'
 import fs from 'node:fs'
 import path from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {dbOpen,home,key,atomic,check,state,record,query,day,getIndexStatus} from './db.mjs'
+
+// Resolve bundled assets from this module so the service can be launched from
+// any working directory (the local launch agent uses `magazine` as cwd).
+const readerDir=path.dirname(fileURLToPath(import.meta.url))
 
 function parseIpv4(ip){
  if(!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip))return null
@@ -830,8 +835,8 @@ export function server(db,queueOrSecret,maybeQueue,v3Options){
     check(db.prepare('SELECT 1 FROM files f JOIN revision r ON f.revision=r.id JOIN visible s ON s.slug=r.slug WHERE f.name=?').get(name))
     return stream(req,res,home+'/'+name,true)
    }
-   if(['reader.js','style.css'].includes(name))return stream(req,res,path.resolve('public',name),false)
-   if(name==='v3_player_logic.mjs')return stream(req,res,path.resolve('v3_player_logic.mjs'),false)
+   if(['reader.js','style.css'].includes(name))return stream(req,res,path.join(readerDir,'public',name),false)
+   if(name==='v3_player_logic.mjs')return stream(req,res,path.join(readerDir,'v3_player_logic.mjs'),false)
    const itemMatch=/^item\/([a-f0-9]{64})(?:\.html)?$/.exec(name)
    check(itemMatch||/^(?:(?:index|archive|issues|inbox|search|[a-f0-9]{64})\.html|all)$/.test(name))
    let page=itemMatch?'read':name.split('.')[0]
