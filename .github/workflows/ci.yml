@@ -56,7 +56,7 @@ jobs:
           pixel = base64.b64encode(bytes.fromhex('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c6360000000020001e221bc330000000049454e44ae426082')).decode()
           root = Path(__import__('os').environ['RUNNER_TEMP'])/'shiyan-fixtures/html'
           images = ''.join(f'<img src="data:image/png;base64,{pixel}" alt="图{i}">' for i in range(9))
-          html = '<!-- Page saved with SingleFile\nurl: https://example.org/article\n--><html><head><title>CI fixture</title></head><body><p>CI fixture article</p>'+images+'</body></html>'
+          html = '<!-- Page saved with SingleFile\nurl: https://ci.example.com/fixture-article\n--><html><head><title>CI fixture</title></head><body><p>CI fixture article</p>'+images+'</body></html>'
           (root/'original.html').write_text(html)
           PY2
           cat > "$RUNNER_TEMP/shiyan-convert-wrapper.py" <<'PY2'
