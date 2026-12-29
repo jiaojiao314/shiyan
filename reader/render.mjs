@@ -24,11 +24,12 @@ const isoTime=t=>{
 const parseRow=r=>{
  const a=JSON.parse(r.data),c=a.context,l=c.legacy
  const publicUrl=link(a.url)||link(c?.source_url)||link(l?.url)||''
+ const isDouyin=a.kind==='text'&&/^douyincollection:\d{1,22}$/.test(c.source_key)
  const isWecomText=a.asset_type==='wecom_text'||(a.kind==='text'&&/企微|企业微信/.test(String(a.author||c?.source_label||'')))
  return {...a,complete:a.complete&&a.grade!=='partial',id:r.id,current:r.current,created:r.created,legacy:l,
-  author:a.author||c.source_label||l?.author,published:a.published||l?.published,
+  author:(isDouyin&&c.work_author)||a.author||c.source_label||l?.author,published:a.published||l?.published,
   receivedDate:day(r.created),sortTime:isoTime(c.forwarded_at)||isoTime(r.created)||r.created,
-  read:!!r.done,oldUrl:link(l?.url),publicUrl,isWecomText,date:day(c.forwarded_at||r.created),receipts:[c]}
+  read:!!r.done,oldUrl:link(l?.url),publicUrl,isWecomText,isDouyin,date:day(c.wecom_day||day(c.forwarded_at||r.created)),receipts:[c]}
 }
 function loadLatestEditorial(db){
  const row=db.prepare('SELECT * FROM v3_editorial_draft ORDER BY published_at DESC, rowid DESC LIMIT 1').get()

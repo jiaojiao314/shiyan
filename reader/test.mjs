@@ -4,10 +4,14 @@ import fs from 'node:fs'
 import http from 'node:http'
 import {EventEmitter} from 'node:events'
 import {tmpdir} from 'node:os'
+import path from 'node:path'
 import {spawn,spawnSync} from 'node:child_process'
 import {atTime,interval} from './public/reader.js'
 
-const root=process.env.SHIYAN_HOME=fs.mkdtempSync(fs.realpathSync(tmpdir())+'/accept-')
+const userHome=process.env.SHIYAN_USER_HOME||process.env.HOME
+const controlledRoot=path.join(userHome,'shiyan-v2-85')
+fs.mkdirSync(controlledRoot,{recursive:true,mode:0o700})
+const root=process.env.SHIYAN_HOME=fs.mkdtempSync(controlledRoot+'/accept-')
 process.env.SHIYAN_GUARD='/usr/bin/true'
 const {dbOpen,home,now,key,hash,state,record,atomic}=await import('./db.mjs')
 const {ingest,lookup,watch,scan,destination}=await import('./ingest.mjs')
@@ -49,7 +53,7 @@ const A={event_id:key(),source_key:'k',source_url:'https://example.org/article',
 const B={...A,event_id:key(),message:''}
 const C={event_id:key(),title:'受限卡',source_key:null,kind:'text',status:'pending',forwarded_at:null,message:null,source_label:null,reason:'受限'}
 let a,b,c,d,e,legacy
-const sampleDir='/Users/macmini_ai-agent/shiyan-v2-85/capture/test'
+const sampleDir=path.join(userHome,'shiyan-v2-85','capture','test')
 const sample=k=>sampleDir+'/'+k+'/original.'+k
 const wait=async fn=>{
  for(let i=0;i<600;i++){if(fn())return;await new Promise(resolve=>setTimeout(resolve,100))}

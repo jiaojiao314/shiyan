@@ -5,9 +5,17 @@ import {createHash,randomBytes} from 'node:crypto'
 import {initSearchSchema,backfillFromReaderDb,INTERNAL_BOTS} from './v3_search.mjs'
 import {initEditorialSchema} from './v3_editorial.mjs'
 import {cleanMarkdownExcerpt} from './v3_ingest_guard.mjs'
+import os from 'node:os'
 process.umask(0o077)
-export const root=path.resolve(process.env.SHIYAN_HOME)
-check(/^\/Users\/macmini_ai-agent\/shiyan-v2-85(\/|$)/.test(root)&&fs.realpathSync(root)===root)
+const userHome=path.resolve(process.env.SHIYAN_USER_HOME||process.env.HOME||os.homedir())
+export const root=path.resolve(process.env.SHIYAN_HOME||'')
+check(path.isAbsolute(root)&&root!==userHome&&root.startsWith(userHome+path.sep))
+const parent=path.dirname(root)
+const parentStat=fs.lstatSync(parent,{throwIfNoEntry:false})
+check(parentStat?.isDirectory()&&parentStat.uid===process.getuid()&&!(parentStat.mode&0o077)&&fs.realpathSync(parent)===parent)
+if(!fs.existsSync(root))fs.mkdirSync(root,{mode:0o700})
+const rootStat=fs.lstatSync(root)
+check(rootStat.isDirectory()&&rootStat.uid===process.getuid()&&!(rootStat.mode&0o077)&&fs.realpathSync(root)===root)
 export const home=path.join(root,'reader')
 export const key=()=>randomBytes(24).toString('hex')
 export const hash=s=>createHash('sha256').update(s).digest('hex')
@@ -170,7 +178,11 @@ export function atomic(db,fn){
 export function check(ok){if(!ok)throw Error('invalid')}
 function field(v,n=5000){check(typeof v==='string'&&v.trim()&&v.length<=n&&!v.includes('\0'));return v}
 export function computeBlockProgress(dataObj,blockId){
- const blocks=Array.isArray(dataObj?.blocks)?dataObj.blocks:[]
+ let blocks=Array.isArray(dataObj?.blocks)?dataObj.blocks:[]
+ if(dataObj?.douyin){
+  const original=blocks.find(b=>b&&b.id===blockId)?.dyOriginal
+  blocks=blocks.filter(b=>b?.dyOriginal===original)
+ }
  const total_blocks=blocks.length
  const idx=blocks.findIndex(b=>b&&b.id===blockId)
  if(idx<0||total_blocks===0)return {block_index:0,total_blocks,percent:0,excerpt:''}
