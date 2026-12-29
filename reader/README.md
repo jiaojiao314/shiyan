@@ -37,3 +37,7 @@ article 只收转换器验过的 SingleFile HTML，必须生成可读快照。TX
 04 输入 complete 指有原件交接。回执 status 描述操作，business_status 描述**该次操作对应的版本**。grade=partial 的文件已经留存，可以打开，提取不全仍为 pending，只在收件箱待补区出现，允许再补。完整网页 grade=full 才消项。音视频 grade=asr 表示机转未校。review 与 rejected 的 revision、business_status、grade 均为 null。
 
 同一张卡先补缺图件再补完整网页，迟到重投缺图操作仍得到 duplicate、缺图版原 revision、pending 和 partial。**04 以 lookup 原始事件号得到的当前状态为准**，不可把旧操作回执覆盖到后续版本。`./run test` 使用已授权的隔离网页，核对原件 9 图与人为移除全部插图的副本，并以仅改 SingleFile 来源注释的测试副本验证同路径不同文章拒绝。独立演练须显式传 SHIYAN_CONVERT。
+
+### 04 公众号卡片
+
+有原链的 wecom-mp 待补网页只写 reason，message 为 null。操作记录和卡片预览仅留私有账。04 的私有批次经 inbox04.py submit 进入接收器。已有原件按原号查回执，禁止盲重投。对原 message 为空的公众号待补件，supplement 可额外给出 article_summary（12 至 4096 字符）。只在原件转换为完整可读网页后写入精读摘要。对已有留言或旧预览不覆盖，需先独立复核；老格式仍可重放。重复操作、过期版本和同路径冲突继续按原规则处理。

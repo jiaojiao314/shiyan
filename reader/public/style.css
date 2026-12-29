@@ -441,3 +441,74 @@ del.diff-del{background:#f9e2dc;color:#8e2715;text-decoration:line-through;paddi
 .replace-pick{position:relative;overflow:hidden;cursor:pointer}
 .replace-pick input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .replace-pick:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Daily edition. Keep the reader and archive on their own layout. */
+body[data-layout="daily-edition"] {--muted:#394e44}
+body[data-layout="daily-edition"] :is(header,main) :is(a,button,summary):focus-visible {
+  outline:3px solid #98412b;
+  outline-offset:3px;
+}
+body[data-layout="daily-edition"] :is(.mast,.folio,.resume-band,.card-actions,.pending,.strips,#changes) :is(a,button),
+body[data-layout="daily-edition"] .hero h1 a {
+  min-width:44px;
+  min-height:44px;
+  display:inline-flex;
+  align-items:center;
+}
+body[data-layout="daily-edition"] :is(nav a,.inbox) {justify-content:center}
+body[data-layout="daily-edition"] .folio {padding:6px 0 10px;letter-spacing:.04em}
+body[data-layout="daily-edition"] .resume-band {
+  background:#edf0e7;
+  border:0;
+  border-left:4px solid #365c47;
+  padding:14px clamp(14px,2vw,26px);
+  border-radius:0;
+  margin-bottom:clamp(20px,2.5vw,34px);
+}
+body[data-layout="daily-edition"] .resume-main {align-items:center;gap:12px 24px}
+body[data-layout="daily-edition"] .resume-copy {flex-basis:300px}
+body[data-layout="daily-edition"] .resume-kicker {gap:4px 12px}
+body[data-layout="daily-edition"] .resume-kicker small {color:#244b36}
+body[data-layout="daily-edition"] .resume-band h2 {font-size:clamp(19px,2vw,23px);line-height:1.45;margin:2px 0 5px;text-wrap:balance}
+body[data-layout="daily-edition"] .resume-band h2 a {padding:0;max-width:100%}
+body[data-layout="daily-edition"] .resume-meta {gap:4px 14px;font-variant-numeric:tabular-nums}
+body[data-layout="daily-edition"] .resume-meta .progress-pill {font-size:14px;color:#21412c;padding:0;background:none}
+body[data-layout="daily-edition"] .resume-excerpt {display:none}
+body[data-layout="daily-edition"] .resume-actions .btn-primary {font-size:16px}
+body[data-layout="daily-edition"] .read-toggle {border-color:#89998d;color:#314b3c}
+body[data-layout="daily-edition"] .feature {padding:0;align-items:start;margin-bottom:32px}
+body[data-layout="daily-edition"] .feature h1 {
+  font-size:clamp(28px,4.5vw,44px);
+  line-height:1.36;
+  letter-spacing:0;
+  margin:.32em 0;
+  max-width:21em;
+  text-wrap:balance;
+}
+body[data-layout="daily-edition"] .feature h1 a {padding:0;display:block}
+body[data-layout="daily-edition"] .feature p {display:block;overflow:visible;font:clamp(18px,1.6vw,20px)/1.8 var(--serif);color:#2b4035;max-width:34em;margin:.7em 0;text-wrap:balance}
+body[data-layout="daily-edition"] :is(.strips h2 a,.pending-card h3 a) {display:block;text-wrap:balance}
+body[data-layout="daily-edition"] .feature em {font-size:14px;white-space:nowrap}
+body[data-layout="daily-edition"] .feature blockquote {padding:clamp(18px,3vw,38px);font-size:clamp(18px,1.6vw,21px);line-height:1.8;background:#f0efe7;border-top:2px solid #617964}
+body[data-layout="daily-edition"] .feature blockquote small {color:#405647;margin-bottom:8px}
+body[data-layout="daily-edition"] .strips p {font-size:17px;line-height:1.75;color:#31463a;display:block;overflow:visible}
+body[data-layout="daily-edition"] .strips h2 {line-height:1.45}
+body[data-layout="daily-edition"] .pending {border-top:2px solid #806d55;margin-top:24px}
+body[data-layout="daily-edition"] .pending-card {border-radius:0}
+body[data-layout="daily-edition"] .pending-facts {font-size:15px;line-height:1.7}
+body[data-layout="daily-edition"] .pending-grid {grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
+@container page (min-width: 620px) and (max-width: 859px) {
+  :where(body[data-layout="daily-edition"]) #daily .resume-actions {width:146px;flex-direction:column;align-items:stretch;gap:6px}
+  :where(body[data-layout="daily-edition"]) #daily .resume-actions>* {justify-content:center}
+  :where(body[data-layout="daily-edition"]) #daily .strips {grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+  :where(body[data-layout="daily-edition"]) #daily .strips .strip-card:last-child:nth-child(odd) {grid-column:1/-1}
+}
+@container page (max-width:619px) {
+  :where(body[data-layout="daily-edition"]) #daily .resume-actions {width:100%}
+  :where(body[data-layout="daily-edition"]) #daily .resume-actions .btn-primary {flex:1}
+  :where(body[data-layout="daily-edition"]) #daily .resume-meta span:last-child {font-size:13px}
+}
+@media(max-width:420px) {
+  body[data-layout="daily-edition"] nav {gap:0;margin:0 auto}
+  body[data-layout="daily-edition"] .folio {font-size:12px;letter-spacing:0;gap:4px}
+}
