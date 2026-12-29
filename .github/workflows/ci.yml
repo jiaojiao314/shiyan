@@ -64,8 +64,8 @@ jobs:
           path.write_text(text.replace(old, new, 1))
           path = Path('reader/test.mjs')
           text = path.read_text()
-          old = "const sampleDir='/Users/macmini-ai-agent/shiyan-v2-85/capture/test'"
-          new = "const sampleDir=process.env.SHIYAN_FIXTURE_DIR||'/Users/macmini-ai-agent/shiyan-v2-85/capture/test'"
+          old = "const sampleDir='/Users/macmini_ai-agent/shiyan-v2-85/capture/test'"
+          new = "const sampleDir=process.env.SHIYAN_FIXTURE_DIR||'/Users/macmini_ai-agent/shiyan-v2-85/capture/test'"
           if old not in text:
               raise SystemExit('reader/test.mjs fixture path changed unexpectedly')
           path.write_text(text.replace(old, new, 1))
