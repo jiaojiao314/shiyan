@@ -4,7 +4,9 @@ import Vision
 @preconcurrency import AVFoundation
 import Foundation
 import ImageIO
+#if canImport(Speech)
 import Speech
+#endif
 import UniformTypeIdentifiers
 
 struct MediaError: LocalizedError {
@@ -98,11 +100,20 @@ func contactSheets(_ asset: AVAsset, _ duration: Double, _ step: Double, _ out: 
 
 func transcript(_ asset: AVAsset, _ out: URL, _ localeID: String) async throws -> [String: Any] {
     guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return ["status": "no_audio_track"] }
+    func unavailable(_ reason: String) -> [String: Any] {
+        ["status": "unavailable", "reason": reason, "locale": localeID]
+    }
+    // Speech also exists in older SDKs. FoundationModels marks the macOS 26 SDK
+    // when a newer compiler is paired with an older SDK. No model is loaded here.
+    #if compiler(>=6.2) && canImport(Speech) && canImport(FoundationModels)
+    guard #available(macOS 26, *) else { return unavailable("speech_os_unsupported") }
+    guard SpeechTranscriber.isAvailable else { return unavailable("speech_not_available") }
     let locale = Locale(identifier: localeID)
-    guard SpeechTranscriber.isAvailable,
-          let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale),
-          await SpeechTranscriber.installedLocales.contains(supported) else {
-        throw MediaError("On-device speech model unavailable for " + localeID)
+    guard let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) else {
+        return unavailable("speech_locale_unsupported")
+    }
+    guard await SpeechTranscriber.installedLocales.contains(supported) else {
+        return unavailable("speech_model_not_installed")
     }
     let module = SpeechTranscriber(locale: supported, preset: .transcription)
     guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]),
@@ -160,6 +171,9 @@ func transcript(_ asset: AVAsset, _ out: URL, _ localeID: String) async throws -
         _ = await results.result
         throw error
     }
+    #else
+    return unavailable("speech_sdk_unsupported")
+    #endif
 }
 
 do {

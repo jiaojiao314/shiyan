@@ -3,14 +3,41 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import subprocess
 import tempfile
 import unittest
+import wave
 
 PROJECT = Path(__file__).resolve().parents[1]
 
 
 class MediaTests(unittest.TestCase):
+    def test_speech_unavailable(self):
+        # A real audio track and an unsupported locale need no voice, model or ffmpeg.
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp).resolve()
+            source, out = directory / "sample.wav", directory / "analysis"
+            with wave.open(str(source), "wb") as audio:
+                audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+                audio.writeframes(bytes(32000))
+            command = [PROJECT / "shiyan", "douyin", "analyze", source, out, "2", "zz_ZZ"]
+            result = json.loads(subprocess.check_output(command, timeout=90))
+            self.assertEqual(result, json.loads((out / "status.json").read_text()))
+            self.assertEqual(result["visual"]["status"], "no_video_track")
+            self.assertFalse((out / "transcript.tsv").exists())
+            audio = result["audio"]
+            print(json.dumps(audio))
+            self.assertEqual(audio["status"], "unavailable", audio)
+            self.assertEqual(audio["locale"], "zz_ZZ")
+            sdk = subprocess.check_output(["xcrun", "--show-sdk-version"], text=True)
+            if int(sdk.split(".")[0]) < 26:
+                self.assertEqual(audio["reason"], "speech_sdk_unsupported")
+            elif int(platform.mac_ver()[0].split(".")[0]) < 26:
+                self.assertEqual(audio["reason"], "speech_os_unsupported")
+            else:
+                self.assertIn(audio["reason"], {"speech_not_available", "speech_locale_unsupported"})
+
     def test_local_av(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp).resolve()

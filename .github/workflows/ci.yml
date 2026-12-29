@@ -46,3 +46,9 @@ jobs:
         run: node --test
       - name: Test Douyin history
         run: capture/.venv/bin/python -IB -m unittest discover -s ops/douyin -v
+      - name: Verify Swift speech capability fallback
+        run: |
+          xcodebuild -version
+          xcrun --show-sdk-version
+          xcrun swift --version
+          capture/.venv/bin/python -IB tests/test_swift_media.py -v MediaTests.test_speech_unavailable
