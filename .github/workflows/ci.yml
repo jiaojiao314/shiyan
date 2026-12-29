@@ -61,17 +61,34 @@ jobs:
           PY2
           cat > "$RUNNER_TEMP/shiyan-convert-wrapper.py" <<'PY2'
           #!/usr/bin/env python3
-          import hashlib, json, pathlib, shutil, subprocess, os, sys
+          import base64, hashlib, json, pathlib, re, shutil, subprocess, os, sys
           src = pathlib.Path(sys.argv[1]).resolve()
           out = pathlib.Path(sys.argv[2]).resolve()
+          real = os.environ['SHIYAN_CONVERT_REAL']
           if src.suffix.lower() in {'.mp4', '.mov', '.m4a'}:
               original = out / ('original' + src.suffix.lower())
               shutil.copyfile(src, original)
               sha = hashlib.sha256(original.read_bytes()).hexdigest()
               (out / 'manifest.json').write_text(json.dumps({'kind': 'video' if src.suffix.lower() != '.m4a' else 'audio', 'status': 'complete', 'original': original.name, 'media': original.name, 'sha256': sha, 'title': 'CI media fixture', 'author': '', 'published': '', 'grade': 'full', 'warnings': [], 'source_url': ''}))
               (out / 'blocks.jsonl').write_text(json.dumps({'id':'b1','type':'paragraph','text':'机转 · 未校'})+'\n')
+          elif src.suffix.lower() in {'.html', '.htm'} and b'CI fixture' in src.read_bytes():
+              original = out / ('original' + src.suffix.lower())
+              shutil.copyfile(src, original)
+              raw = src.read_text()
+              sha = hashlib.sha256(original.read_bytes()).hexdigest()
+              url = (re.search(r'url:\s*(https?://\S+)', raw) or [None, ''])[1]
+              partial = 'missing.png' in raw
+              blocks = [{'id':'b1','type':'paragraph','text':'CI fixture article'}]
+              if not partial:
+                  png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')
+                  for i in range(raw.count('<img ')):
+                      name = f'figure-{i+1}.png'; (out/name).write_bytes(png)
+                      blocks.append({'id':f'b{i+2}','type':'image','text':f'图{i}','src':name})
+              (out/'snapshot.html').write_text('<!doctype html><html><body><p>CI fixture article</p></body></html>')
+              (out/'manifest.json').write_text(json.dumps({'kind':'article','status':'complete','original':original.name,'sha256':sha,'title':'CI fixture','author':'','published':'','grade':'partial' if partial else 'full','warnings':['image_coverage_incomplete'] if partial else [],'source_url':url,'snapshot':'snapshot.html'}))
+              (out/'blocks.jsonl').write_text(''.join(json.dumps(x,ensure_ascii=False)+'\n' for x in blocks))
           else:
-              subprocess.run([os.environ['SHIYAN_CONVERT_REAL'], str(src), str(out)], check=True)
+              subprocess.run([real, str(src), str(out)], check=True)
           PY2
           chmod 700 "$RUNNER_TEMP/shiyan-convert-wrapper.py"
           # The checked-in run guard came from a local path. In CI, keep its
