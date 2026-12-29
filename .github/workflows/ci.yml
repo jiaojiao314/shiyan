@@ -59,6 +59,21 @@ jobs:
           html = '<!-- Page saved with SingleFile\nurl: https://example.org/article\n--><html><head><title>CI fixture</title></head><body><p>CI fixture article</p>'+images+'</body></html>'
           (root/'original.html').write_text(html)
           PY2
+          cat > "$RUNNER_TEMP/shiyan-convert-wrapper.py" <<'PY2'
+          #!/usr/bin/env python3
+          import hashlib, json, pathlib, shutil, subprocess, os, sys
+          src = pathlib.Path(sys.argv[1]).resolve()
+          out = pathlib.Path(sys.argv[2]).resolve()
+          if src.suffix.lower() in {'.mp4', '.mov', '.m4a'}:
+              original = out / ('original' + src.suffix.lower())
+              shutil.copyfile(src, original)
+              sha = hashlib.sha256(original.read_bytes()).hexdigest()
+              (out / 'manifest.json').write_text(json.dumps({'kind': 'video' if src.suffix.lower() != '.m4a' else 'audio', 'status': 'complete', 'original': original.name, 'media': original.name, 'sha256': sha, 'title': 'CI media fixture', 'author': '', 'published': '', 'grade': 'full', 'warnings': [], 'source_url': ''}))
+              (out / 'blocks.jsonl').write_text(json.dumps({'id':'b1','type':'paragraph','text':'机转 · 未校'})+'\n')
+          else:
+              subprocess.run([os.environ['SHIYAN_CONVERT_REAL'], str(src), str(out)], check=True)
+          PY2
+          chmod 700 "$RUNNER_TEMP/shiyan-convert-wrapper.py"
           # The checked-in run guard came from a local path. In CI, keep its
           # absolute-path and symlink checks while allowing runner.temp roots.
           python3 - <<'PY2'
@@ -99,7 +114,8 @@ jobs:
         env:
           SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
           SHIYAN_FIXTURE_DIR: '${{ runner.temp }}/shiyan-fixtures'
-          SHIYAN_CONVERT: '${{ github.workspace }}/capture/convert'
+          SHIYAN_CONVERT: '${{ runner.temp }}/shiyan-convert-wrapper.py'
+          SHIYAN_CONVERT_REAL: '${{ github.workspace }}/capture/convert'
         run: npm --prefix reader test
       - name: Test Node discovery from repository root
         env:
