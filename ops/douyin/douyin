@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Read your Douyin collection in the signed-in local browser."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+parser = argparse.ArgumentParser(description="用本机已登录的抖音网页读取收藏")
+commands = parser.add_subparsers(dest="command", required=True)
+snapshot = commands.add_parser("snapshot", help="读取完整收藏，生成新快照文件")
+snapshot.add_argument("output", type=Path)
+media = commands.add_parser("media", help="从该作品的官方页面获取当次分析需要的媒体")
+media.add_argument("id")
+media.add_argument("--kind", choices=["视频", "图文", "原生长文", "待核实"], help="按收藏清单选择官方详情入口，实际类型以作品为准")
+media.add_argument("output", type=Path, help="一个空目录")
+commands.add_parser("record", help="采集并记录当前账号的完整收藏快照")
+report = commands.add_parser("report", help="输出指定上海日期的可确认新增与边界估计")
+report.add_argument("date")
+args = parser.parse_args()
+root = Path(__file__).resolve().parent
+os.umask(0o077)
+sys.path.insert(0, str(root))
+import history
+
+
+def collect(command, output, store):
+    ego = shutil.which("ego-browser") or str(Path.home()/".local/bin/ego-browser")
+    name = "抖音收藏日报 · " + ("采集" if command == "snapshot" else "读取作品 " + args.id)
+    config = dict(command=command, output=str(output), id=getattr(args, "id", None), spaceName=name)
+    if command == "media":
+        config["kind"] = args.kind
+    elif args.command == "record":
+        paths = history.files(store)
+        if paths:
+            previous = history.normalize(history.load(paths[-1]))
+            config["previous"] = dict(account=previous["account"], ids=[i["id"] for i in previous["items"]])
+    source = (root / "douyin-browser.mjs").read_text()
+    with TemporaryDirectory(dir=store) as tmp:
+        receipt = Path(tmp) / "result.json"
+        config["receipt"] = str(receipt)
+        retry = store / (".resume-" + (config["id"] or "snapshot"))
+        if retry.exists() and not retry.is_symlink():
+            config["resume"] = history.load(retry)
+            config["resumeFile"] = str(retry)
+        failed = Path(tmp) / "failed.json"
+        config["failed"] = str(failed)
+        script = "const options = " + json.dumps(config) + ";\n" + source
+        try:
+            subprocess.run([ego, "nodejs"], input=script, text=True, check=True)
+        except subprocess.CalledProcessError:
+            if failed.is_file():
+                os.replace(failed, retry)
+            raise
+        result = history.load(receipt)
+    # Finish only the space we just created and only while it remains under agent control.
+    finish = "const result = " + json.dumps(result) + """;
+const entry = (await listTaskSpaces()).find(s => s.id === result.id && s.name === result.name);
+if (!entry || entry.ownership !== "agent") throw Error("窗口已关闭或控制权已变更，停止操作");
+const space = await useTaskSpace(entry.id);
+await space.finish({keep:[]});
+"""
+    subprocess.run([ego, "nodejs"], input=finish, text=True, check=True)
+    if result.get("unavailable"):
+        raise ValueError("该作品详情未提供可用媒体地址")
+
+
+def main():
+    if args.command == "media" and not (args.id.isascii() and args.id.isdigit() and len(args.id) <= 22):
+        parser.error("作品 ID 需为十进制数字")
+    store = history.private_store()
+    if args.command == "report":
+        print(json.dumps(history.report(store, args.date), ensure_ascii=False, indent=2))
+        return
+    fd = os.open(store / ".capture.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(fd, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("已有任务正在采集抖音收藏或媒体") from None
+        if args.command == "record":
+            with TemporaryDirectory(dir=store) as scratch:
+                out = Path(scratch) / "snapshot.json"
+                collect("snapshot", out, store)
+                print(history.record(store, history.load(out)))
+            return
+        if args.output.is_symlink():
+            raise ValueError("输出路径不能使用链接")
+        out = args.output.resolve()
+        if out.is_relative_to(store):
+            raise ValueError("请将导出文件保存在收藏历史目录之外")
+        if args.command == "snapshot" and out.exists():
+            raise ValueError("快照文件已存在，请指定新文件")
+        if args.command == "media" and out.exists() and (not out.is_dir() or any(out.iterdir())):
+            raise ValueError("媒体输出目录须为空")
+        collect(args.command, out, store)
+
+
+try:
+    main()
+except subprocess.CalledProcessError as error:
+    sys.exit(error.returncode)
+except (ValueError, OSError) as error:
+    sys.exit(str(error))

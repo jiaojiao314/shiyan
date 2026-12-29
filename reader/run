@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd -P "$(dirname "$0")"
+case "${1:-}" in
+  test)
+    shift
+    unset SHIYAN_HOME SHIYAN_NODE SHIYAN_CONVERT SHIYAN_GUARD SHIYAN_ALLOW_LAN_LISTEN NODE_PATH NODE_OPTIONS
+    export ASTRO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1
+    /bin/sh ../ops/check-node.sh
+    node ../capture/check.mjs
+    exec node --test "$@" ./*.test.mjs ../ops/douyin/*.test.mjs ;;
+  *) echo "Usage: ./run test [node test options]" >&2; exit 2 ;;
+esac

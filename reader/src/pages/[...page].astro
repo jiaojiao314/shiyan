@@ -1,5 +1,8 @@
 ---
 const {name,a,current,pending,resumeItems=[],today,Detail,Edition,cleanExcerpt,stories,jobs,drop,later,editorial,indexStatus}=Astro.props
+const {sources,inspect}=Astro.props
+const dailyLink=d=>'/?day='+d+(inspect?'&inspect=1':'')+'#daily-sources'
+const storyLink=id=>'/'+id+'.html'+(inspect?'?inspect=1':'')
 const stripMd=typeof cleanExcerpt==='function'?cleanExcerpt:(s=>String(s??''))
 const fmtMs=ms=>{
  if(typeof ms!=='number'||!Number.isFinite(ms)||ms<0)return ''
@@ -28,6 +31,8 @@ const picks=[
  ...current.filter(a=>!a.complete&&a.legacy&&a.grade!=='partial'&&a.blocks.length),
  ...current.filter(a=>a.complete&&a.read&&!isFresh(a))
 ]
+const digest=current.filter(v=>v.complete&&v.context?.source_key?.startsWith('douyin-digest:'))
+ .sort((a,b)=>b.created.localeCompare(a.created))[0]
 const lead=stories?.find(s=>s.slot==='lead')
 const selected=lead&&current.find(a=>a.id===lead.article&&a.grade!=='partial'&&a.blocks.length)
 const lines={queued:'正在接件 · 刷新查看',failed:'未能解析 · 核对原件后重试',review:'待核对 · 请从对应条目重新补件'}
@@ -71,6 +76,33 @@ const pendingMeta=a=>[kinds[a.kind]||'材料',a.context?.source_label,fmtTime(a.
 {name==='index'&&<>
 <div id="daily">
 <div class="folio"><span>{today.replaceAll('-',' . ')}</span><span>私人阅览{!showEditorial&&editorial?.tier==='hold'?'　·　今日无合格新稿（宁缺毋滥）':''}　/　{gaps.length>0?<a href="#pending">待补 {gaps.length} 件 ↓</a>:'0 件待补'}</span></div>
+{sources&&<section id="daily-sources" aria-label="每日整理">
+ <header><h2>每日整理 <time>{sources.date}</time></h2>
+  <div><a href={dailyLink(sources.previous)}>← 前一天</a>
+   {sources.next&&<a href={dailyLink(sources.next)}>后一天 →</a>}
+   {sources.date!==today&&<a href={dailyLink(today)}>回到今天</a>}
+  </div>
+ </header>
+ <div class="source-pair">
+  <section><h3>企微分享 <span>{sources.wecom.list.length?sources.wecom.list.length+' 篇已收':sources.wecom.status==='已核至当日结束'?'当日未发现分享':'待核对'}</span></h3>
+   <p>按群分享日 · {sources.wecom.status}</p>
+   {sources.wecom.shares>sources.wecom.list.length&&<p>共 {sources.wecom.shares} 次分享，同一原文已合并。</p>}
+   {sources.wecom.list.map(item=><div class="source-story">
+    <a href={storyLink(item.id)}>{item.title}</a>
+    <div><span>{item.time}{item.updated?' · 历史原文，已有更正':''}</span>　{item.revision?<a href={storyLink(item.id)+'#wecomNote'}>个人深读 ↗</a>:'深读待补'}</div>
+   </div>)}
+   {sources.wecom.undated>0&&<p>未核完的窗口中，单轮最多 {sources.wecom.undated} 条日期待核，未计入任何一天。</p>}
+  </section>
+  <section><h3>抖音收藏 <span>{sources.dy.confirmed?'已确认 '+sources.dy.confirmed+' 篇':sources.dy.status==='日报有日界快照'&&!sources.dy.list.length?'未观测到新增':'待核对'}{sources.dy.list.length>sources.dy.confirmed?' · 日期待核 '+(sources.dy.list.length-sources.dy.confirmed)+' 篇':''}</span></h3>
+   <p>按收藏日报 · {sources.dy.status}</p>
+   {sources.dy.list.map(item=><div class="source-story">
+    <a href={storyLink(item.id)}>{item.title}</a>
+    <div>{item.label}{item.partial?' · 原作部分留存':''}　<a href={storyLink(item.id)+'#dySummary'}>读概要 ↗</a></div>
+   </div>)}
+  </section>
+ </div>
+</section>}
+{digest&&<div class="folio"><a href={'/'+digest.id+'.html'}>抖音收藏 · 最新综合研判　{digest.title} ↗</a></div>}
 <section id="resume" class="resume-band" aria-label="继续上次阅读" hidden={!resumeItems.length}>
 {resumeItems.length>0&&(()=>{
  const r0=resumeItems[0]
@@ -184,7 +216,7 @@ const pendingMeta=a=>[kinds[a.kind]||'材料',a.context?.source_label,fmtTime(a.
 {!later&&stories?.length>0&&<details><summary>历次早报 · {stories.length}</summary>{stories.map(s=><p><a href={'/'+s.article+'.html#story-'+s.token}>{s.date}　{s.title}</a></p>)}</details>}
 <div id="archiveList" data-later={later?'1':'0'}>
 {shelf.map(a=><article class="result result-card" data-rev={a.id} data-read={a.read?'1':'0'}>
-<div class="result-meta"><small data-read-badge>{a.read?'已读':'未读'}</small><span class="meta-sep" aria-hidden="true">·</span><small class="meta-kind">{a.grade==='partial'?'转换不全':a.complete?'原件已收':a.legacy?'历史摘录 · 待补':'待补原件'}</small>{a.legacy?.disputed&&<small>有争议</small>}{a.progress&&!a.read&&<span class="progress-pill">读至第 {a.progress.block_index}/{a.progress.total_blocks} 段 · 约 {a.progress.percent}%</span>}</div>
+<div class="result-meta"><small data-read-badge>{a.read?'已读':'未读'}</small><span class="meta-sep" aria-hidden="true">·</span><small class="meta-kind">{a.grade==='partial'?'转换不全':a.isDouyin?'收藏精读':a.complete?'原件已收':a.legacy?'历史摘录 · 待补':'待补原件'}</small>{a.legacy?.disputed&&<small>有争议</small>}{a.progress&&!a.read&&<span class="progress-pill">读至第 {a.progress.block_index}/{a.progress.total_blocks} 段 · 约 {a.progress.percent}%</span>}</div>
 <h2><a href={'/'+a.id+'.html'}>{a.title}</a></h2>
 <div class="byline">{a.author}　{a.published||fmtTime(a.context?.forwarded_at)}</div>
 <div class="card-actions">{a.progress&&!a.read?<a class="btn-link primary" href={a.progress.href}>继续阅读 ↗</a>:<a class="btn-link" href={'/'+a.id+'.html'}>{a.complete?'打开阅读 ↗':'查看摘录 ↗'}</a>}<button type="button" class="read-toggle" data-read-toggle data-rev={a.id} aria-pressed={a.read?'true':'false'}>{a.read?'已读 · 标为未读':'标为已读'}</button></div>

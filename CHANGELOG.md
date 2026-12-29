@@ -1,5 +1,12 @@
 # 变更记录
 
+## 未发布
+
+- 正式运行时统一到 Node 22 LTS，发布验证固定为 22.22.3。企微 CLI 与阅读服务共用同一 Node，`wecom plan` 返回 `node_version`。升级时需同步阅读服务和 CLI，重新核对构建指纹。
+- 补齐 `.node-version` 并恢复 `npm --prefix reader test`。安装和测试共用 Node 22 预检，测试还会验证系统沙箱能实际转换 Markdown 与 HTML。
+- 阅读端按模块路径加载 Astro 模板，修复从仓库根目录运行企微复审时找不到模板的问题。
+- 补充补件版本、日报分类、Chromium 阅读与企微回链、合成音视频回归。详见[隔离验证记录](tests/README.md)。
+
 ## v0.1.0
 
 - 首次整理中文离线复现指南和架构图。

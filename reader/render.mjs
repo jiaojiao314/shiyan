@@ -1,4 +1,6 @@
 import fs from 'node:fs'
+import {parse,serialize} from 'parse5'
+import {intact} from './wecom.mjs'
 import {transform} from '@astrojs/compiler'
 import {experimental_AstroContainer as Container} from 'astro/container'
 import {check,day,home,computeBlockProgress,getIndexStatus} from './db.mjs'
@@ -6,11 +8,12 @@ import {link} from './build.mjs'
 import {destination} from './ingest.mjs'
 import {cleanMarkdownExcerpt} from './v3_ingest_guard.mjs'
 import {getV3ItemInfoBySlug} from './v3_inbox.mjs'
+import {dailySources,shareTime} from './daily.mjs'
 
 // Compile trusted templates only. The SQLite read transaction supplies the entire
 // page model, so a commit cannot mix old detail, new navigation or search data.
 async function compile(filename){
- const source=fs.readFileSync('src/'+filename+'.astro','utf8')
+ const source=fs.readFileSync(new URL('./src/'+filename+'.astro',import.meta.url),'utf8')
  const {code}=await transform(source,{filename:filename+'.astro',resolvePath:p=>p,internalURL:import.meta.resolve('astro/runtime/server/index.js')})
  return (await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))).default
 }
@@ -24,11 +27,12 @@ const isoTime=t=>{
 const parseRow=r=>{
  const a=JSON.parse(r.data),c=a.context,l=c.legacy
  const publicUrl=link(a.url)||link(c?.source_url)||link(l?.url)||''
+ const isDouyin=a.kind==='text'&&/^douyincollection:\d{1,22}$/.test(c.source_key)
  const isWecomText=a.asset_type==='wecom_text'||(a.kind==='text'&&/企微|企业微信/.test(String(a.author||c?.source_label||'')))
  return {...a,complete:a.complete&&a.grade!=='partial',id:r.id,current:r.current,created:r.created,legacy:l,
-  author:a.author||c.source_label||l?.author,published:a.published||l?.published,
+  author:(isDouyin&&c.work_author)||a.author||c.source_label||l?.author,published:a.published||l?.published,
   receivedDate:day(r.created),sortTime:isoTime(c.forwarded_at)||isoTime(r.created)||r.created,
-  read:!!r.done,oldUrl:link(l?.url),publicUrl,isWecomText,date:day(c.forwarded_at||r.created),receipts:[c]}
+  read:!!r.done,oldUrl:link(l?.url),publicUrl,isWecomText,isDouyin,date:c.wecom_day||day(c.forwarded_at||r.created),receipts:[c]}
 }
 function loadLatestEditorial(db){
  const row=db.prepare('SELECT * FROM v3_editorial_draft ORDER BY published_at DESC, rowid DESC LIMIT 1').get()
@@ -90,11 +94,13 @@ function model(db,name,params){
  const today=day(),indexStatus=getIndexStatus(db)
  const props={today,Detail,Edition,cleanExcerpt:cleanMarkdownExcerpt,name,current:[],pending:[],resumeItems:[],editorial:null,indexStatus}
  if(['issues','search'].includes(name))return props
- const attachV3=a=>{
+ const attachV3=(a,exact=false)=>{
+  if(exact&&a.id!==a.current)return a
   const info=getV3ItemInfoBySlug(db,a.slug)
   if(!info)return a
-  const receipts=info.receipts.length
-   ?info.receipts.map(r=>({source_label:r.source_label,forwarded_at:r.forwarded_at,message:r.note||null,time_anchor:r.time_anchor}))
+  const related=exact?info.receipts.filter(r=>r.receipt_id===a.v3_receipt?.receipt_id):info.receipts
+  const receipts=related.length
+   ?related.map(r=>({source_label:r.source_label,forwarded_at:r.forwarded_at,message:r.note||null,time_anchor:r.time_anchor}))
    :a.receipts
   return {...a,v3_state:info.state,v3_reason:info.reason,v3_missing:info.missing,item_id:info.item_id,receipts}
  }
@@ -146,12 +152,25 @@ function model(db,name,params){
   check(id)
   const r=db.prepare('SELECT r.*,s.current,d.done FROM revision r JOIN visible s USING(slug) LEFT JOIN reading d USING(slug) WHERE r.id=?').get(id)
   check(r)
-  const a=attachV3(parseRow(r))
+  const exact=!!db.prepare('SELECT 1 FROM wecom_share WHERE slug=?').get(r.slug)
+  const a=attachV3(parseRow(r),exact)
+  const shares=db.prepare('SELECT w.*,b.identity,b.revision FROM wecom_share w JOIN wecom_binding b USING(event) WHERE w.slug=? AND b.revision=? ORDER BY w.shared').all(a.slug,a.id)
+  if(shares.length){
+   a.wecomMissing=!shares.every(s=>intact(db,s))
+   a.shares=shares.map(s=>({date:s.shared.slice(0,10),time:shareTime(s.shared)}))
+   const note=db.prepare('SELECT data FROM wecom_note WHERE revision=?').get(a.id)
+   if(note)a.wecomNote=JSON.parse(note.data)
+  }
+  if(Array.isArray(a.context.work_revisions)&&a.context.source_key?.startsWith('douyin-digest:')){
+   const byRevision=db.prepare("SELECT r.id,json_extract(r.data,'$.title') AS title FROM revision r JOIN visible v ON v.slug=r.slug WHERE r.id=?")
+   a.douyinWorks=a.context.work_revisions.filter(id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id))
+    .map(id=>byRevision.get(id)).filter(Boolean)
+  }
   a.stories=stories(a)
   a.edition=params.get('edition')
   a.versions=db.prepare('SELECT id,created,changes FROM revision WHERE slug=? ORDER BY rowid DESC').all(a.slug)
   if((!a.complete||a.grade==='partial')&&a.id===a.current)a.folder=destination(a.slug,a.id)
-  if(a.context.source_key)a.receipts.push(...rows.filter(b=>b.slug!==a.slug&&b.context.source_key===a.context.source_key).map(b=>({source_label:b.context.source_label,forwarded_at:b.context.forwarded_at,href:'/'+b.id+'.html'})))
+  if(!exact&&a.context.source_key)a.receipts.push(...rows.filter(b=>b.slug!==a.slug&&b.context.source_key===a.context.source_key).map(b=>({source_label:b.context.source_label,forwarded_at:b.context.forwarded_at,href:'/'+b.id+'.html'})))
   return {...props,name:'read',a}
  }
  props.pending=[...rows].filter(a=>!a.complete||a.grade==='partial').sort((a,b)=>Number(!!a.legacy)-Number(!!b.legacy)||b.created.localeCompare(a.created))
@@ -160,7 +179,11 @@ function model(db,name,params){
   .filter(a=>a.complete&&a.grade!=='partial'&&!a.read&&a.progress)
   .sort((a,b)=>String(b.progress.created).localeCompare(String(a.progress.created)))
   .slice(0,3)
- if(name==='index')props.editorial=loadLatestEditorial(db)
+ if(name==='index'){
+  props.editorial=loadLatestEditorial(db)
+  props.sources=dailySources(db,params.get('day'),today)
+  props.inspect=params.get('inspect')==='1'
+ }
  props.stories=rows.flatMap(a=>{const old=history.get(a.slug)||a;return stories(old).map(s=>({...s,article:old.id}))}).sort((a,b)=>String(b.date).localeCompare(String(a.date)))
  props.jobs=db.prepare("SELECT id,status,stage,progress,reason,error_code,missing_json,result_revision,duplicate_of_revision,size_bytes,source_channel,created,updated,filename FROM job WHERE status!='done' AND (target IS NULL OR target IN (SELECT slug FROM visible) OR status IN ('failed','review')) ORDER BY rowid DESC LIMIT 20").all().map(j=>({...j,filename:String(j.filename||'').split('/').at(-1).replace(/^[a-f0-9]{48}-/,'')}))
  props.drop=home+'/Drop-in'
@@ -171,5 +194,19 @@ export async function render(db,name,params){
  db.exec('BEGIN')
  let props
  try{props=model(db,name,params)}finally{db.exec('COMMIT')}
- return container.renderToString(Page,{props,partial:false})
+ const html=await container.renderToString(Page,{props,partial:false})
+ if(params.get('inspect')!=='1')return html
+ // Keep validation read-only even after following dates, history or citations.
+ const doc=parse(html)
+ function visit(node){
+  const href=node.tagName==='a'&&node.attrs.find(a=>a.name==='href')
+  if(href&&/^\/(?![\/\\]|media\/)/.test(href.value)){
+   const url=new URL(href.value,'http://localhost')
+   url.searchParams.set('inspect','1')
+   href.value=url.pathname+url.search+url.hash
+  }
+  node.childNodes?.forEach(visit)
+ }
+ visit(doc)
+ return serialize(doc)
 }

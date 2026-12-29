@@ -13,12 +13,18 @@ git status --short --branch
 git remote -v
 git switch main
 git pull --ff-only origin main
+# 使用 nvm 时，先运行 nvm install && nvm use
+node -v
 ./shiyan setup
 ```
 
 ## 首次安装
 
-运行环境是 macOS，Node.js 22.22+（22 LTS），Python 3.11（含 venv 与 pip），以及浏览器。依赖安装需要访问 npm 和 PyPI。可在执行 setup 时用 `PYTHON` 指定解释器绝对路径。导入在 macOS 的受限解码子进程中运行。
+运行环境是 macOS、Python 3.11（含 venv 与 pip）和浏览器。项目正式支持 **Node 22 LTS**（`>=22.22.0 <23`）。[.nvmrc](.nvmrc) 和 [.node-version](.node-version) 都固定为独立发行版 **22.22.3**，发布验证使用这个版本。使用 nvm 时，进入仓库后运行 `nvm install && nvm use`。阅读服务和企微 CLI 需使用同一个 Node 可执行文件。
+
+`./shiyan setup` 和 `npm --prefix reader test` 在安装依赖或解码之前检查 Node 版本。遇到 Node 24、26 或其他不符合要求的版本，命令会显示当前版本和切换方法并退出。切换后用 `node -v` 确认输出为 `v22.22.3`，再重试。
+
+依赖安装需要访问 npm 和 PyPI。可在执行 setup 时用 `PYTHON` 指定解释器绝对路径。导入依赖 macOS 的 `sandbox-exec`。运行 `npm --prefix reader test` 可检查实际解码与入库，完整步骤见[隔离回归说明](tests/README.md)。
 
 ```sh
 git clone https://github.com/jiaojiao314/shiyan.git

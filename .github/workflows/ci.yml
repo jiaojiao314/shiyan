@@ -1,0 +1,54 @@
+name: CI
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: macOS regression
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22.22.3'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Check Node version and macOS sandbox
+        run: |
+          cmp .nvmrc .node-version
+          if [ "$(node -v)" != "v$(cat .nvmrc)" ]; then
+            echo "::error::Node $(node -v) does not match .nvmrc ($(cat .nvmrc))"
+            exit 1
+          fi
+          if ! /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)(deny file-write*)' /usr/bin/true; then
+            echo "::error::macOS sandbox-exec is missing or blocked. Import tests require a working sandbox."
+            exit 1
+          fi
+
+      - name: Install and verify reader and capture dependencies
+        run: |
+          if ! ./shiyan setup || ! capture/.venv/bin/python -IB -m pip check; then
+            echo "::error::Dependency setup failed. Check the npm and Python 3.11 pip output above."
+            exit 1
+          fi
+
+      - name: Test sandbox conversions and reader
+        run: npm --prefix reader test
+      - name: Test Node discovery from repository root
+        run: node --test
+      - name: Test Douyin history
+        run: capture/.venv/bin/python -IB -m unittest discover -s ops/douyin -v
+      - name: Verify Swift speech capability fallback
+        run: |
+          xcodebuild -version
+          xcrun --show-sdk-version
+          xcrun swift --version
+          capture/.venv/bin/python -IB tests/test_swift_media.py -v MediaTests.test_speech_unavailable
