@@ -2,6 +2,12 @@
 
 本次验证在 2026-12-29 的 MacBook Pro M4 上进行，使用 macOS 27.4 arm64。基线为 `origin/dev-ssy` 的 `c609b59`。本轮仅在隔离分支 `jiaojiao314/shiyan-sandbox-exec` 工作，未推送，未操作正式库或账号。
 
+## PR 自动检查
+
+[CI](../.github/workflows/ci.yml) 在 `pull_request` 事件上运行。可在 PR 的 Checks 中查看 `macOS regression`。它使用 macOS 15、Node 22.22.3 和 Python 3.11，核对版本文件、探测系统沙箱，再执行下方的 setup、pip check、两种 Node 测试入口和 Python 历史记录测试。沙箱或依赖不可用时检查直接失败。若探针通过但转换失败，请查看 npm 测试开头的 Markdown 或 HTML 解码错误。
+
+浏览器与企微联调、Swift 音视频和备份恢复仍需单独验证。
+
 ## 如何重跑
 
 从仓库根目录运行。唯一正式支持的运行时为独立发行版 Node 22 LTS（`>=22.22.0 <23`），发布验证使用 `.nvmrc` 固定的 22.22.3。两个 npm 包及锁文件均声明同一范围。使用 nvm 时先执行 `nvm install`、`nvm use`。另需 Python 3.11 和支持沙箱及 Swift 的 macOS。运行 setup 需要下载依赖。
