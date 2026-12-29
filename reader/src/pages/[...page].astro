@@ -62,7 +62,7 @@ const pendingMeta=a=>[kinds[a.kind]||'材料',a.context?.source_label,fmtTime(a.
 <link rel="stylesheet" href="/style.css"/>
 <script is:inline type="module" src="/reader.js"></script>
 </head>
-<body data-view={name} data-layout={name==='index'?'daily-edition':undefined} data-day={today} data-revision={a?.id} data-slug={a?.slug}>
+<body data-view={name} data-day={today} data-revision={a?.id} data-slug={a?.slug}>
 <header><div class="wrap mast"><a href="/" class="brand">拾研<span>SHIYAN</span></a>
 <nav>{Object.entries(labels).slice(0,4).map(([id,label])=><a aria-current={name===id?'page':undefined} href={id==='index'?'/':'/'+id+'.html'}>{label}</a>)}</nav>
 <a class="inbox" aria-label="收件箱" href="/inbox.html"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 14 6 5h12l3 9v6H3zM3 14h6l1 2h4l1-2h6"/></svg><span>收件箱</span></a>
