@@ -264,7 +264,7 @@ function commit(db,{id,fingerprint,slug,x,material,previous,payload,action,rawDo
  for(const f of (material?.files||(rawDownload?[rawDownload]:[])))db.prepare('INSERT OR IGNORE INTO files VALUES(?,?)').run(revision,f)
  return receipt(db,'accepted',revision)
 }
-export async function ingest(db,x,base,migration=false){
+export async function ingest(db,x,base,migration=false,douyin=null){
  validate(x,migration)
  const file=x.attachment?child(base,x.attachment):null
  if(file)check((fs.statSync(file).mode&0o077)===0&&fs.statSync(file).uid===process.getuid())
@@ -340,6 +340,14 @@ export async function ingest(db,x,base,migration=false){
    }
   }
   check(digest(file)===sha)
+  // Local Douyin post-processing supplies verified original blocks and media
+  // evidence after the ordinary Markdown/text attachment has been converted.
+  if(douyin&&material){
+   check(material.kind==='text')
+   material.blocks.unshift(...douyin.blocks)
+   material.files.push(...douyin.files)
+   material.douyin=douyin.info
+  }
  }else if(!migration&&isWecomTextRecord(x)){
   const inlineBody=(typeof x.text==='string'&&x.text.trim())?x.text:(typeof x.message==='string'?x.message:'')
   if(inlineBody.trim()&&!inlineBody.trim().startsWith('[线索卡]')){

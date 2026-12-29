@@ -4,15 +4,16 @@ umask 077
 export ORIG_PWD="$PWD"
 cd "$(dirname "$0")"
 ROOT=${SHIYAN_HOME:?请指定隔离根目录}
-case "$ROOT" in /Users/macmini_ai-agent/shiyan-v2-85|/Users/macmini_ai-agent/shiyan-v2-85/*) ;; *) echo "请指定绝对路径" >&2; exit 1;; esac
+USER_HOME=${SHIYAN_USER_HOME:-${HOME:?请指定用户主目录}}
+case "$ROOT" in "$USER_HOME"/*) ;; *) echo "请指定绝对路径" >&2; exit 1;; esac
 test -d "$ROOT" && test "$(cd "$ROOT" && pwd -P)" = "$ROOT" || exit 1
-test "$ROOT" != / && test "$ROOT" != "$HOME" || exit 1
+test "$ROOT" != / && test "$ROOT" != "$USER_HOME" || exit 1
 for dir in "$ROOT/reader" "$ROOT/reader/runtime" "$ROOT/reader/runtime/tmp" "$ROOT/reader/runtime/cache"; do
  test ! -L "$dir" || exit 1
  mkdir -p "$dir"
  test "$(cd "$dir" && pwd -P)" = "$dir" || exit 1
 done
-export SHIYAN_HOME="$ROOT" HOME="$ROOT/reader/runtime"
+export SHIYAN_USER_HOME="$USER_HOME" SHIYAN_HOME="$ROOT" HOME="$ROOT/reader/runtime"
 export TMPDIR="$HOME/tmp" XDG_CACHE_HOME="$HOME/cache" ASTRO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1
 unset NODE_PATH
 task=${1:-help}
