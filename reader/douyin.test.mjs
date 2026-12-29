@@ -51,8 +51,7 @@ test('独立来源导入、拒绝非法输入、批次隔离与重复运行',asy
  write({...brief([item,{...item,id:'x'}]),boundary_estimates:[{...item,id:'124'}],
   cross_day_unassigned:[{...item,id:'125',content_format:'原生长文'},item]})
  const r=await syncDouyin(db)
- assert.equal(r.added,3)
- assert.equal(r.failed,1)
+ assert.deepEqual(r,{added:3,skipped:1,deferred:0,failed:1},'核对导入结果后再检查可见条目数')
  assert.equal(count(),3)
  const id=hash('douyincollection:123')
  const found=lookup(db,id)
@@ -77,11 +76,20 @@ test('独立来源导入、拒绝非法输入、批次隔离与重复运行',asy
  write(brief([{...item,id:'998'}]))
  assert.equal((await syncDouyin(db)).failed,1)
  process.env.SHIYAN_CONVERT=converter
+ const retryId=hash('douyincollection:998')
+ const pending=lookup(db,retryId)
+ assert.equal(pending.status,'pending')
+ assert.equal(pending.version,1)
  write(brief([{...item,id:'998',summary:'拒绝偷换附件'}]))
  assert.equal((await syncDouyin(db)).failed,1)
+ assert.deepEqual(lookup(db,retryId),pending)
  write(brief([{...item,id:'998'}]))
  assert.equal((await syncDouyin(db)).failed,0)
- assert.equal(lookup(db,hash('douyincollection:998')).status,'complete')
+ const repaired=lookup(db,retryId)
+ assert.equal(repaired.status,'complete')
+ assert.equal(repaired.version,2)
+ assert.equal(repaired.item_id,pending.item_id)
+ assert.notEqual(repaired.revision,pending.revision)
  write(brief([item]))
  const next='2026-12-21'
  const code={...item,id:'126',summary:'~~~示例内容'}
