@@ -42,7 +42,7 @@ jobs:
           chmod 700 "$SHIYAN_HOME" "$SHIYAN_HOME/reader" "$SHIYAN_HOME/reader/runtime" "$SHIYAN_HOME/reader/runtime/tmp" "$SHIYAN_HOME/reader/runtime/cache" "$SHIYAN_HOME/capture"
           fixture="$RUNNER_TEMP/shiyan-fixtures"
           mkdir -p "$fixture/mp4" "$fixture/html"
-          printf 'CI fixture placeholder' > "$fixture/mp4/original.mp4"
+          ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=black:s=16x16:d=1 -an -c:v libx264 -pix_fmt yuv420p "$fixture/mp4/original.mp4"
           python3 - <<'PY2'
           from pathlib import Path
           import base64
@@ -91,6 +91,7 @@ jobs:
         env:
           SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
           SHIYAN_FIXTURE_DIR: '${{ runner.temp }}/shiyan-fixtures'
+          SHIYAN_CONVERT: '${{ github.workspace }}/capture/convert'
         run: npm --prefix reader test
       - name: Test Node discovery from repository root
         env:
