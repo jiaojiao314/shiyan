@@ -10,8 +10,6 @@ jobs:
     name: macOS regression
     runs-on: macos-15
     timeout-minutes: 15
-    env:
-      SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
     steps:
       - uses: actions/checkout@v6
         with:
@@ -36,6 +34,8 @@ jobs:
           fi
 
       - name: Prepare isolated SHIYAN_HOME
+        env:
+          SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
         run: |
           set -euo pipefail
           mkdir -p "$SHIYAN_HOME/reader/runtime/tmp" "$SHIYAN_HOME/reader/runtime/cache" "$SHIYAN_HOME/capture"
@@ -54,6 +54,8 @@ jobs:
           PY2
 
       - name: Install and verify reader and capture dependencies
+        env:
+          SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
         run: |
           if ! ./shiyan setup || ! capture/.venv/bin/python -IB -m pip check; then
             echo "::error::Dependency setup failed. Check the npm and Python 3.11 pip output above."
