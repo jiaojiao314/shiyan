@@ -11,15 +11,10 @@ if [ "$action" = wecom ]; then
 fi
 case "$action" in
  setup)
+  /bin/sh "$project/ops/check-node.sh"
   test "$(uname -s)" = Darwin && test -x /usr/bin/sandbox-exec || {
    echo '当前导入环境要求 macOS 和系统沙箱工具。' >&2; exit 1;
   }
-  node -e '
-    const [major, minor] = process.versions.node.split(".").map(Number)
-    if (major !== 22 || minor < 22 || process.version.includes("-")) {
-      console.error("需要 Node 22 LTS（22.22.0 起），请按 .nvmrc 切换版本")
-      process.exit(1)
-    }'
   npm --prefix "$project/reader" ci --ignore-scripts --no-audit --no-fund
   npm --prefix "$project/capture" ci --ignore-scripts --no-audit --no-fund
   "${PYTHON:-python3.11}" -m venv "$project/capture/.venv"
