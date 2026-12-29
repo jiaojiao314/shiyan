@@ -18,7 +18,9 @@ git pull --ff-only origin main
 
 ## 首次安装
 
-运行环境是 macOS，Node.js 22.22+（22 LTS），Python 3.11（含 venv 与 pip），以及浏览器。依赖安装需要访问 npm 和 PyPI。可在执行 setup 时用 `PYTHON` 指定解释器绝对路径。导入在 macOS 的受限解码子进程中运行。
+运行环境是 macOS、Python 3.11（含 venv 与 pip）和浏览器。项目唯一正式支持的 Node 系列为 **22 LTS**（`>=22.22.0 <23`），发布验证固定使用 [.nvmrc](.nvmrc) 中的独立版 **22.22.3**。使用 nvm 时，进入仓库后先运行 `nvm install` 和 `nvm use`。已有副本更新后也要核对 `node -v`，让阅读服务和企微 CLI 使用同一个可执行文件。
+
+依赖安装需要访问 npm 和 PyPI。可在执行 setup 时用 `PYTHON` 指定解释器绝对路径。导入依赖 macOS 的 `sandbox-exec`。运行 `npm --prefix reader test` 可检查实际解码与入库，完整步骤见[隔离回归说明](tests/README.md)。
 
 ```sh
 git clone https://github.com/jiaojiao314/shiyan.git

@@ -4,9 +4,10 @@
 
 ## 如何重跑
 
-从仓库根目录运行。使用独立发行版 Node 22.22+ 或 24、Python 3.11，以及支持沙箱和 Swift 的 macOS。运行 setup 需要下载依赖。
+从仓库根目录运行。唯一正式支持的运行时为独立发行版 Node 22 LTS（`>=22.22.0 <23`），发布验证使用 `.nvmrc` 固定的 22.22.3。两个 npm 包及锁文件均声明同一范围。使用 nvm 时先执行 `nvm install`、`nvm use`。另需 Python 3.11 和支持沙箱及 Swift 的 macOS。运行 setup 需要下载依赖。
 
 ```sh
+test "$(node -v)" = "v$(cat .nvmrc)" || exit 1
 /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)(deny file-write*)' /usr/bin/true
 xcrun --find swift
 xcrun swift --version
@@ -19,7 +20,7 @@ capture/.venv/bin/python -IB tests/test_swift_media.py -v
 
 Swift 测试用系统 Tingting 语音和带 libx264 的 ffmpeg 生成临时音视频，需要本机已安装 zh_CN 语音转写模型。它同时核对音视频状态、指纹、帧表、OCR 错误数、转写片段与拒绝覆盖行为。仅凭命令返回零无法判断各轨道是否成功。
 
-浏览器测试使用独立 Python 环境。下列命令将 Chromium 安装到该环境内，`--wecom` 需要 [企微 CLI 规定的独立 Node 24](../ops/wecom/WORKFLOW.md)。省略该参数可单独验证阅读、搜索与状态。
+浏览器测试使用独立 Python 环境。下列命令将 Chromium 安装到该环境内。全量验证包含 `--wecom`，它会检查[企微 CLI](../ops/wecom/WORKFLOW.md) 和阅读服务共用同一 Node 22 可执行文件，并验证 PATH 中的其他程序无法替代它。省略该参数可单独验证阅读、搜索与状态。
 
 ```sh
 python3.11 -m venv tests/.venv
@@ -36,20 +37,25 @@ tests/.venv/bin/python tests/reader_browser.py --wecom
 - 原始 `npm --prefix reader test` 因缺少可执行的 `reader/run` 提前退出。补上测试入口后，模拟仅装 Node 依赖而无 `capture/.venv` 的环境，36 项中 20 通过、16 失败。抖音的原文、独立导入、综合稿、跨天覆盖、历史回链共 5 项失败。企微复审 9 个子项失败，另计复审父项和单群收件各 1 项。部分子测试在父项提前失败时未执行，因此总数会变化。
 - 在同一工作树运行完整 setup 后，原有 37 项全部通过。缺少转换环境足以重现这组失败，未取得先前机器逐条日志，无法判定两次故障原因完全一致。保留原有业务期望，增加失败后补件、旧附件冲突、同号新版本以及日报不同日期分类的断言。
 - 另从仓库根目录运行 `node --test` 时，企微复审加载模板报 `ENOENT src/pages/[...page].astro`。模板现按模块位置读取，和 npm 入口的当前目录无关。该文件参与企微版本指纹，服务和 CLI 需来自同一版本。
-- 额外兼容性检查中，Homebrew Node 26.12.1 的 11 项企微测试失败。系统沙箱拒绝读取其外部依赖 `/opt/homebrew/opt/llhttp/lib/libllhttp.9.4.dylib`。保留原沙箱策略，未为该构建开放目录。测试入口现在先执行真实 Markdown 和 HTML 转换，缺环境或不兼容时返回非零并指出失败阶段。
+- 在 `854f843` 时，README 已指定 Node 22 LTS，企微 CLI 另有独立 Node 24 的硬编码要求。两个包当时未声明 engines，仓库未跟踪 CI 版本矩阵，锁文件没有要求 Node 26 的依赖。统一版本后，安装与企微 CLI 均校验 Node 22 LTS。
+- Node 24 仅做一次兼容性复测。在 Node 22 安装的依赖上切换到独立 24.24.0，运行 `npm --prefix reader test` 通过 37/37。该结果不覆盖 Node 24 安装与企微 CLI，不作为发布门槛。
+- Node 26 为非目标运行时。此前 Homebrew Node 26.12.1 的 11 项企微测试失败，系统沙箱拒绝读取其外部依赖 `/opt/homebrew/opt/llhttp/lib/libllhttp.9.4.dylib`。此限制只在该构建上验证过，未为它开放目录。测试入口先执行真实 Markdown 和 HTML 转换，缺环境或不兼容时返回非零并指出失败阶段。
 
-## 实测结果
+## Node 22 发布验证结果
+
+代码版本 `df3e27d`，Node 22.22.3、npm 10.9.8、Python 3.11.15。完整 setup 成功，以下检查均使用合成样本。
 
 | 检查 | 结果 |
 | --- | --- |
 | sandbox-exec、xcrun | 禁网禁写探针返回 0，Xcode Swift 6.4.4 可用 |
-| npm 全量 | Node 22.22.3 和独立 24.24.0 分别通过 37/37，零跳过 |
-| 根目录 Node | Node 22 配 Python 3.11.15、Homebrew Python 3.11.17 分别通过 37/37 |
+| npm 全量 | 37/37，零跳过 |
+| 根目录 Node | 同一套测试由根目录自动发现，37/37，零跳过 |
 | Python 历史记录 | 9/9 通过 |
-| Playwright 1.66.1，Chromium 161.0.8219.4 | 样例上传、打开阅读、已读重载、搜索直达高亮、恢复未读、企微去重与深读回链通过 |
+| Playwright 1.66.1，Chromium 161.0.8219.4 | 样例上传、打开阅读、已读重载、搜索直达高亮、恢复未读通过 |
+| 企微 CLI 与阅读端 | 两端均使用 v22.22.3，错误 PATH 被拒绝。收件、去重、深读、关窗、释放与原文回链通过 |
 | Swift AV | 8.24 秒合成片，6 帧、1 张帧表、无丢帧或 OCR 错误、中文转写 1 段，重复输出被拒绝 |
 
-验证范围仅含这台 MacBook Pro 的隔离环境。未在协调端 Mac mini 执行命令，未验证真实账号采集、生产部署或 Homebrew Node 26 的兼容性修复。
+验证范围仅含这台 MacBook Pro 的隔离环境。未在协调端 Mac mini 执行命令，未验证真实账号采集或生产部署。若某个执行环境禁止启动 `sandbox-exec`，该环境无法验收导入流程，不能将受阻项目记为当地通过。若用它部署，仍需单独解决该环境限制。
 
 ## 逐项回滚点
 
@@ -64,3 +70,6 @@ tests/.venv/bin/python tests/reader_browser.py --wecom
 | Chromium 与企微回归 | `c970591` | `4a4a3e4` |
 | Swift AV 回归 | `cef6f82` | `c970591` |
 | Astro 模板路径 | `52679d6` | `cef6f82` |
+| 首轮验证记录 | `854f843` | `52679d6` |
+| Node 22 版本声明、安装检查 | `622c8b6` | `854f843` |
+| 企微共用运行时及回归 | `df3e27d` | `622c8b6` |
