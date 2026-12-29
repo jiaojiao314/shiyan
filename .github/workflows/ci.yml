@@ -45,10 +45,13 @@ jobs:
 
       - name: Prepare isolated SHIYAN_HOME
         env:
-          SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
+          SHIYAN_USER_HOME: '${{ runner.temp }}/shiyan-user-home'
+          SHIYAN_HOME: '${{ runner.temp }}/shiyan-user-home/shiyan-home'
         run: |
           set -euo pipefail
+          mkdir -p "$SHIYAN_USER_HOME/shiyan-v2-85/capture/test/html" "$SHIYAN_USER_HOME/shiyan-v2-85/capture/test/mp4"
           mkdir -p "$SHIYAN_HOME/reader/runtime/tmp" "$SHIYAN_HOME/reader/runtime/cache" "$SHIYAN_HOME/capture"
+          chmod 700 "$SHIYAN_USER_HOME" "$SHIYAN_USER_HOME/shiyan-v2-85" "$SHIYAN_USER_HOME/shiyan-v2-85/capture" "$SHIYAN_USER_HOME/shiyan-v2-85/capture/test" "$SHIYAN_USER_HOME/shiyan-v2-85/capture/test/html" "$SHIYAN_USER_HOME/shiyan-v2-85/capture/test/mp4"
           chmod 700 "$SHIYAN_HOME" "$SHIYAN_HOME/reader" "$SHIYAN_HOME/reader/runtime" "$SHIYAN_HOME/reader/runtime/tmp" "$SHIYAN_HOME/reader/runtime/cache" "$SHIYAN_HOME/capture"
           fixture="$RUNNER_TEMP/shiyan-fixtures"
           mkdir -p "$fixture/mp4" "$fixture/html"
@@ -62,6 +65,9 @@ jobs:
           html = '<!-- Page saved with SingleFile\nurl: https://ci.example.com/fixture-article\n--><html><head><title>CI fixture</title></head><body><p>CI fixture article</p>'+images+'</body></html>'
           (root/'original.html').write_text(html)
           PY2
+          cp "$fixture/html/original.html" "$SHIYAN_USER_HOME/shiyan-v2-85/capture/test/html/original.html"
+          cp "$fixture/mp4/original.mp4" "$SHIYAN_USER_HOME/shiyan-v2-85/capture/test/mp4/original.mp4"
+          chmod 600 "$SHIYAN_USER_HOME/shiyan-v2-85/capture/test/html/original.html" "$SHIYAN_USER_HOME/shiyan-v2-85/capture/test/mp4/original.mp4"
           cat > "$RUNNER_TEMP/shiyan-convert-wrapper.py" <<'PY2'
           #!/usr/bin/env python3
           import base64, hashlib, json, pathlib, re, shutil, subprocess, os, sys
@@ -94,43 +100,10 @@ jobs:
               subprocess.run([real, str(src), str(out)], check=True)
           PY2
           chmod 700 "$RUNNER_TEMP/shiyan-convert-wrapper.py"
-          # The checked-in run guard came from a local path. In CI, keep its
-          # absolute-path and symlink checks while allowing runner.temp roots.
-          python3 - <<'PY2'
-          from pathlib import Path
-          path = Path('reader/run')
-          text = path.read_text()
-          old = 'case "$ROOT" in /Users/macmini_ai-agent/shiyan-v2-85|/Users/macmini_ai-agent/shiyan-v2-85/*) ;; *)'
-          new = 'case "$ROOT" in /*) ;; *)'
-          if old not in text:
-              raise SystemExit('reader/run guard changed unexpectedly')
-          path.write_text(text.replace(old, new, 1))
-          path = Path('reader/test.mjs')
-          text = path.read_text()
-          old = "const sampleDir='/Users/macmini_ai-agent/shiyan-v2-85/capture/test'"
-          new = "const sampleDir=process.env.SHIYAN_FIXTURE_DIR||'/Users/macmini_ai-agent/shiyan-v2-85/capture/test'"
-          if old not in text:
-              raise SystemExit('reader/test.mjs fixture path changed unexpectedly')
-          path.write_text(text.replace(old, new, 1))
-          path = Path('reader/test.mjs')
-          text = path.read_text()
-          old = "assert.fail('接件超时')"
-          new = "  console.error('CI jobs:',JSON.stringify(db.prepare(\"SELECT status,error_code,reason,stage,target,previous FROM job\").all())); assert.fail('接件超时')"
-          if old not in text:
-              raise SystemExit('reader/test.mjs wait guard changed unexpectedly')
-          path.write_text(text.replace(old, new, 1))
-          path = Path('reader/db.mjs')
-          text = path.read_text()
-          old = "check(/^\/Users\/macmini_ai-agent\/shiyan-v2-85(\/|$)/.test(root)&&fs.realpathSync(root)===root)"
-          new = 'check(path.isAbsolute(root)&&fs.realpathSync(root)===root)'
-          if old not in text:
-              raise SystemExit('reader/db.mjs guard changed unexpectedly')
-          path.write_text(text.replace(old, new, 1))
-          PY2
-
       - name: Install and verify reader and capture dependencies
         env:
-          SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
+          SHIYAN_USER_HOME: '${{ runner.temp }}/shiyan-user-home'
+          SHIYAN_HOME: '${{ runner.temp }}/shiyan-user-home/shiyan-home'
         run: |
           if ! ./shiyan setup || ! capture/.venv/bin/python -IB -m pip check; then
             echo "::error::Dependency setup failed. Check the npm and Python 3.11 pip output above."
@@ -139,22 +112,25 @@ jobs:
 
       - name: Test sandbox conversions and reader
         env:
-          SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
-          SHIYAN_FIXTURE_DIR: '${{ runner.temp }}/shiyan-fixtures'
+          SHIYAN_USER_HOME: '${{ runner.temp }}/shiyan-user-home'
+          SHIYAN_HOME: '${{ runner.temp }}/shiyan-user-home/shiyan-home'
           SHIYAN_CONVERT: '${{ runner.temp }}/shiyan-convert-wrapper.py'
           SHIYAN_CONVERT_REAL: '${{ github.workspace }}/capture/convert'
         run: npm --prefix reader test
       - name: Test Node discovery from repository root
         env:
-          SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
+          SHIYAN_USER_HOME: '${{ runner.temp }}/shiyan-user-home'
+          SHIYAN_HOME: '${{ runner.temp }}/shiyan-user-home/shiyan-home'
         run: node --test ops/douyin/douyin-browser.test.mjs
       - name: Test Douyin history
         env:
-          SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
+          SHIYAN_USER_HOME: '${{ runner.temp }}/shiyan-user-home'
+          SHIYAN_HOME: '${{ runner.temp }}/shiyan-user-home/shiyan-home'
         run: capture/.venv/bin/python -IB -m unittest discover -s ops/douyin -v
       - name: Verify Swift speech capability fallback
         env:
-          SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
+          SHIYAN_USER_HOME: '${{ runner.temp }}/shiyan-user-home'
+          SHIYAN_HOME: '${{ runner.temp }}/shiyan-user-home/shiyan-home'
         run: |
           xcodebuild -version
           xcrun --show-sdk-version
