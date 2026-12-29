@@ -124,7 +124,7 @@ function decodeHtmlAttrUrl(raw){
 }
 // A SingleFile, Ego Lite, MOTW, canonical, or og:url hint can only veto a conflicting
 // explicit association. Never publish its raw query string or use it to select a target.
-export function verifySource(material,url){
+export function verifySource(material,url,canonicalize){
  const expectedUrl=normalizeLink(url)
  if(!expectedUrl||material?.kind!=='article')return
  const buf=Buffer.alloc(65536)
@@ -149,7 +149,7 @@ export function verifySource(material,url){
  }else{
   raw=decodeHtmlAttrUrl(raw)
  }
- const source=normalizeLink(raw)
+ const source=normalizeLink(canonicalize?canonicalize(raw):raw)
  requireValue(source&&baseLink(source)===baseLink(expectedUrl),'target_conflict')
  const actual=new URL(source),expected=new URL(expectedUrl)
  if(expected.hostname==='mp.weixin.qq.com'&&expected.pathname==='/s'){
@@ -160,7 +160,7 @@ export function verifySource(material,url){
   }
  }else requireValue(actual.search===expected.search,'target_conflict')
 }
-function commit(db,{id,fingerprint,slug,x,material,previous,payload,action,rawDownload=null,rawSha=null,convertError=null}){
+function commit(db,{id,fingerprint,slug,x,material,previous,payload,action,rawDownload=null,rawSha=null,convertError=null,canonicalize}){
  const replay=prior(db,id,fingerprint)
  if(replay)return replay
  const before=current(db,slug)
@@ -179,12 +179,14 @@ function commit(db,{id,fingerprint,slug,x,material,previous,payload,action,rawDo
     if(x[k]!=null)requireValue(typeof x[k]==='string'&&(!ctx[k]||x[k]===ctx[k]),'target_conflict')
    }
    x={...ctx,...Object.fromEntries(['source_key','source_label','source_url'].filter(k=>x[k]!=null).map(k=>[k,x[k]])),status:'complete',reason:null}
+   // Only a caller that verified this exact source may remove tracking parameters.
+   if(canonicalize)x.source_url=canonicalize(ctx.source_url)
   }
  }
  const l=x.legacy,hidden=l?.withdrawn||l?.revoked
  const url=normalizeLink(x.source_url)
  if(material&&x.kind)requireValue(x.kind===material.kind,'kind_conflict')
- verifySource(material,url)
+ verifySource(material,url,canonicalize)
  const retained=!!material&&x.status==='complete'
  const complete=retained&&material.grade!=='partial'
  const excerpt=l?.excerpt
@@ -253,7 +255,7 @@ function commit(db,{id,fingerprint,slug,x,material,previous,payload,action,rawDo
  for(const f of (material?.files||(rawDownload?[rawDownload]:[])))db.prepare('INSERT OR IGNORE INTO files VALUES(?,?)').run(revision,f)
  return receipt(db,'accepted',revision)
 }
-export async function ingest(db,x,base,migration=false){
+export async function ingest(db,x,base,migration=false,douyin=null,verification=null){
  validate(x,migration)
  const file=x.attachment?child(base,x.attachment):null
  if(file)check((fs.statSync(file).mode&0o077)===0&&fs.statSync(file).uid===process.getuid())
@@ -332,11 +334,19 @@ export async function ingest(db,x,base,migration=false){
    effectiveX={...x,kind:'text',status:'complete',reason:null,source_label:x.source_label||'企微文字消息'}
   }
  }
+ if(verification)verification.verify(material)
+ // Only the local Douyin importer may supply verified original blocks and assets.
+ if(douyin&&material){
+  check(material.kind==='text')
+  material.blocks.unshift(...douyin.blocks)
+  material.files.push(...douyin.files)
+  material.douyin=douyin.info
+ }
  return atomic(db,()=>{
   const duplicate=prior(db,id,fingerprint)
   if(duplicate)return duplicate
   if(x.op)check(target(db,x)===slug)
-  return commit(db,{id,fingerprint,slug,x:effectiveX,material,previous:migration?old?.id:x.previous,payload:x,action:x.op,rawDownload,rawSha:effectiveSha,convertError})
+  return commit(db,{id,fingerprint,slug,x:effectiveX,material,previous:migration?old?.id:x.previous,payload:x,action:x.op,rawDownload,rawSha:effectiveSha,convertError,canonicalize:verification?.canonicalize})
  })
 }
 function fault(e){
@@ -350,7 +360,14 @@ function fault(e){
 }
 function output(line,result){console.log(JSON.stringify({line,...result}))}
 export function lookup(db,id){
- const row=alias(id)&&current(db,byId(db,id)||'')
+ const row=alias(id)&&(current(db,byId(db,id)||'')||
+  db.prepare("SELECT 1 FROM sqlite_master WHERE name='wecom_binding'").get()&&db.prepare(`SELECT r.id FROM wecom_binding b
+  JOIN wecom_share w USING(event) JOIN revision r ON r.id=b.revision AND r.slug=w.slug
+  JOIN visible v ON v.slug=w.slug WHERE b.event=?`).get(id))
+ return lookupRevision(db,row?.id)
+}
+export function lookupRevision(db,revision){
+ const row=revision&&db.prepare('SELECT r.id FROM revision r JOIN visible USING(slug) WHERE r.id=?').get(revision)
  if(!row)return {status:'unknown',revision:null,grade:null,state:null,receipt_id:null,item_id:null,version:null,need_reason:null,missing:[]}
  const r=receipt(db,'lookup',row.id)
  return {

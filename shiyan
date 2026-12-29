@@ -4,6 +4,11 @@ umask 077
 project=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 action=${1:-help}
 if [ "$#" -gt 0 ]; then shift; fi
+if [ "$action" = wecom ]; then
+  : "${SHIYAN_HOME:=$HOME/.local/share/shiyan-library}"
+  export SHIYAN_HOME
+  exec /usr/bin/python3 -IB "$project/ops/wecom/run.py" "$@"
+fi
 case "$action" in
  setup)
   test "$(uname -s)" = Darwin && test -x /usr/bin/sandbox-exec || {
@@ -16,7 +21,7 @@ case "$action" in
   "$project/capture/.venv/bin/python" -m pip install -r "$project/capture/requirements.txt"
   exit ;;
  help)
-  printf '%s\n' './shiyan setup | init | migrate | start | douyin [record|snapshot FILE|report DATE|media ID DIR|analyze FILE DIR|publish FILE] | receive FILE | lookup | backup | doctor | restore DIR | export | editorial INPUT | signal ACTION'
+  printf '%s\n' './shiyan setup | init | migrate | start | douyin [record|snapshot FILE|report DATE|media ID DIR [--kind KIND]|analyze FILE DIR|retain MEDIA_DIR [ANALYSIS_DIR]|context ID VERSION|proofread ID VERSION FILE|publish FILE] | wecom [plan|begin DIR|collect FILE|note FILE|close FILE|release DIR] | receive FILE | lookup | backup | doctor | restore DIR | export | editorial INPUT | signal ACTION'
   exit ;;
 esac
 if [ "$action" = douyin ]; then
@@ -29,6 +34,9 @@ if [ "$action" = douyin ]; then
   case "${1:-sync}" in
     snapshot|record|media|report) exec "$project/capture/.venv/bin/python" -IB "$project/ops/douyin/douyin" "$@" ;;
     analyze) shift; exec /usr/bin/swift "$project/ops/douyin/media.swift" "$@" ;;
+    retain) test "$#" -eq 2 || test "$#" -eq 3 ;;
+    proofread) test "$#" -eq 4 ;;
+    context) test "$#" -eq 3 ;;
     publish) test "$#" -eq 2; case "$2" in /*) ;; *) set -- publish "$PWD/$2";; esac ;;
     sync) test "$#" -le 1 ;;
     *) echo '不支持的抖音操作' >&2; exit 2 ;;
@@ -49,7 +57,11 @@ case "$action" in
   test "$#" -eq 1
   case "$1" in /*) ;; *) set -- "$PWD/$1";; esac
   cd "$project/reader"; exec node ./ingest.mjs receive "$@" ;;
- douyin) cd "$project/reader"; exec node ./douyin.mjs "$@" ;;
+ douyin)
+  case "${1:-sync}" in
+   retain|context|proofread) exec node "$project/reader/douyin-original.mjs" "$@" ;;
+  esac
+  cd "$project/reader"; exec node ./douyin.mjs "$@" ;;
  lookup) cd "$project/reader"; exec node ./ingest.mjs lookup ;;
  start) cd "$project/reader"; PORT=${PORT:-8787} exec node ./server.mjs ;;
  backup) cd "$project/reader"; exec node ./archive.mjs backup ;;

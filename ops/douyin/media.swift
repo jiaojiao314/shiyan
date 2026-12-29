@@ -1,4 +1,6 @@
 import AppKit
+import CryptoKit
+import Vision
 @preconcurrency import AVFoundation
 import Foundation
 import ImageIO
@@ -13,6 +15,23 @@ struct MediaError: LocalizedError {
 func clock(_ seconds: Double) -> String {
     let ms = max(0, Int((seconds * 1000).rounded()))
     return String(format: "%02d:%02d:%02d.%03d", ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms % 1000)
+}
+
+func recognize(_ handler: VNImageRequestHandler) throws -> String {
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.recognitionLanguages = ["zh-Hans", "en-US"]
+    request.usesLanguageCorrection = false
+    try handler.perform([request])
+    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+}
+
+func fingerprint(_ input: URL) throws -> String {
+    let file = try FileHandle(forReadingFrom: input)
+    defer { try? file.close() }
+    var hash = SHA256()
+    while let buffer = try file.read(upToCount: 1024 * 1024), !buffer.isEmpty { hash.update(data: buffer) }
+    return hash.finalize().map { String(format: "%02x", $0) }.joined()
 }
 
 func contactSheets(_ asset: AVAsset, _ duration: Double, _ step: Double, _ out: URL) async throws -> [String: Any] {
@@ -32,7 +51,8 @@ func contactSheets(_ asset: AVAsset, _ duration: Double, _ step: Double, _ out: 
     let addLast = last - (start + Double(intervalCount - 1) * step) > 0.12
     let total = intervalCount + (addLast ? 1 : 0)
     let cellW = 520, cellH = 660, labelH = 38, perSheet = 6
-    var failed = 0, sheets = 0
+    var failed = 0, sheets = 0, ocrFailed = 0
+    var ocr: [String] = []
     for base in stride(from: 0, to: total, by: perSheet) {
         let count = min(perSheet, total - base), rows = (count + 2) / 3
         let width = min(3, count) * cellW, height = rows * (cellH + labelH)
@@ -53,6 +73,10 @@ func contactSheets(_ asset: AVAsset, _ duration: Double, _ step: Double, _ out: 
                 canvas.draw(image, in: CGRect(x: Double(x) + (Double(cellW)-w)/2,
                     y: Double(y+labelH) + (Double(cellH)-h)/2, width: w, height: h))
                 label = clock(actual.seconds)
+                do {
+                    let text = try recognize(VNImageRequestHandler(cgImage: image))
+                    if !text.isEmpty, text != ocr.last { ocr.append(text) }
+                } catch { ocrFailed += 1 }
             } catch { failed += 1 }
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
@@ -67,7 +91,8 @@ func contactSheets(_ asset: AVAsset, _ duration: Double, _ step: Double, _ out: 
         CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
         guard CGImageDestinationFinalize(dest) else { throw MediaError("Cannot write contact sheet") }
     }
-    return ["status": failed == 0 ? "ok" : (failed == total ? "failed" : "partial"), "interval_seconds": step,
+    try JSONSerialization.data(withJSONObject: ocr).write(to: out.appendingPathComponent("ocr.json"), options: .atomic)
+    return ["ocr_failed": ocrFailed, "status": failed == 0 ? "ok" : (failed == total ? "failed" : "partial"), "interval_seconds": step,
             "sheets": sheets, "frames": total - failed, "missing_frames": failed]
 }
 
@@ -139,6 +164,21 @@ func transcript(_ asset: AVAsset, _ out: URL, _ localeID: String) async throws -
 
 do {
     let args = Array(CommandLine.arguments.dropFirst())
+    if args.first == "--images" {
+        let pages = args.dropFirst().map { name -> [String: String] in
+            do {
+                guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: name) as CFURL, nil),
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
+                      CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete else {
+                    return ["status": "invalid"]
+                }
+                let text = try autoreleasepool { try recognize(VNImageRequestHandler(cgImage: image)) }
+                return ["status": text.isEmpty ? "empty" : "ok", "text": text]
+            } catch { return ["status": "failed", "text": ""] }
+        }
+        FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: pages))
+        exit(0)
+    }
     guard (2...4).contains(args.count) else { throw MediaError("用法：swift ops/douyin/media.swift 本地视频 空输出目录 [取帧间隔秒，默认2] [已安装语音语言，默认zh_CN]") }
     let input = URL(fileURLWithPath: args[0]), out = URL(fileURLWithPath: args[1], isDirectory: true)
     let step = args.count > 2 ? Double(args[2]) : 2
@@ -154,7 +194,7 @@ do {
     catch { visual = ["status": "failed", "reason": error.localizedDescription] }
     do { audio = try await transcript(asset, out, args.count > 3 ? args[3] : "zh_CN") }
     catch { audio = ["status": "failed", "reason": error.localizedDescription] }
-    let status: [String: Any] = ["duration_seconds": duration, "visual": visual, "audio": audio]
+    let status: [String: Any] = ["input_sha256": try fingerprint(input), "duration_seconds": duration, "visual": visual, "audio": audio]
     let json = try JSONSerialization.data(withJSONObject: status, options: [.prettyPrinted, .sortedKeys])
     try json.write(to: out.appendingPathComponent("status.json"), options: .atomic)
     print(String(decoding: json, as: UTF8.self))

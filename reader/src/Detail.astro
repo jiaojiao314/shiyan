@@ -16,19 +16,43 @@ const fmtMsPrecise=ms=>{
 const audio=a.kind==='audio'
 const lvReviewSeams=lv?.seams?.filter(s=>s.state==='review')||[]
 const words=v=>typeof v==='string'?v:Array.isArray(v)?v.map(words).join(' · '):v&&typeof v==='object'?Object.values(v).map(words).join(' '):String(v??'')
+const dy=a.isDouyin
+const essay=dy&&a.douyin?.label
+const titleBlock=essay&&a.blocks[0]?.dyTitle?a.blocks[0]:null
+const asides=essay?Map.groupBy(a.blocks.entries().filter(([,b])=>b.dyOriginal&&b.aside),([,b])=>b.aside):[]
+const references=new Map()
+if(essay){
+ for(const ref of a.douyin.references||[]){
+  const b=a.blocks.find(b=>!b.dyOriginal&&b.text===ref.label+'　'+ref.url)
+  if(b)references.set(b.id,ref)
+ }
+ const last=a.blocks.at(-1)
+ if(a.publicUrl&&!last?.dyOriginal&&last?.text==='抖音原作：'+a.publicUrl)
+  references.set(last.id,{label:'抖音原作',url:a.publicUrl})
+}
+const dyStatus={checked:'已校对',unverified:'未逐字校对',partial:'部分留存',silent:'无声 · 未识别到文字',failed:'未能取得正文'}
+const originalCount=dy?a.blocks.filter(b=>b.dyOriginal).length:0
+const wc=a.wecomNote
+const tabs=wc?[{id:'wecomOriginal',label:'原文',selected:true,start:0,end:a.blocks.length},
+ {id:'wecomNote',label:'个人深读',selected:false}]:[{id:'dyOriginal',label:'原文',selected:!!a.douyin,start:0,end:originalCount},
+ {id:'dySummary',label:'概要',selected:!a.douyin,start:originalCount,end:a.blocks.length}]
+const panels=wc?[tabs[0]]:dy?tabs:[{start:0,end:a.blocks.length,selected:true}]
 const tags={receive:'收件',local:'本机投放',correct:'更正',supplement:'补件'}
 ---
 <section class="heading">
-<small>{a.isWecomText?'企微文字消息':({article:'文章',video:'视频',audio:'音频',pdf:'PDF 文档',text:'文本'}[a.kind]||'材料')}　 /　 {a.grade==='partial'?'提取不全 · 待补':a.complete?a.grade==='asr'?'机转 · 未校':'原件已收':l?'历史摘录 · 待补原件':'待补原件'}　{l?.disputed?'有争议':''}</small>
-<h1>{a.title}</h1><div class="byline">{a.author}　{a.published&&'原发 '+a.published}　{a.publicUrl&&<a href={a.publicUrl} target="_blank" rel="noopener noreferrer">原站 ↗</a>}
+<small>{dy?(a.douyin?.kind||'抖音收藏'):a.isWecomText?'企微文字消息':({article:'文章',video:'视频',audio:'音频',pdf:'PDF 文档',text:'文本'}[a.kind]||'材料')}　 /　 {dy?'收藏精读':a.grade==='partial'?'提取不全 · 待补':a.complete?a.grade==='asr'?'机转 · 未校':'原件已收':l?'历史摘录 · 待补原件':'待补原件'}　{l?.disputed?'有争议':''}</small>
+<h1>{essay?<><span data-dy-title="dyOriginal" data-block={titleBlock?.id} id={titleBlock?'b0':undefined}>{titleBlock?<span class="line">{titleBlock.text}</span>:a.douyin.title||'原作正文'}</span><span data-dy-title="dySummary" hidden>{a.title}</span></>:a.title}</h1>
+<div class="byline">{essay?<><span data-dy-title="dyOriginal">{a.author}</span><span data-dy-title="dySummary" hidden>拾研解读 · 原作来自 {a.author}</span>　<span>{a.context.brief_date} 日报 · {essay==='零点估计'?'零点估计，收藏日未确定':essay}　</span></>:a.author}{a.published&&'　原发 '+a.published}　{a.publicUrl&&<a data-dy-title={essay?'dyOriginal':undefined} href={a.publicUrl} target="_blank" rel="noopener noreferrer">原站 ↗</a>}
 <button id="readState">{a.read?'已读 · 标为未读':'标为已读'}</button></div>
-{a.receipts.map(r=><div class="receipt">
+{a.wecomMissing&&<p class="scope">原件或配图未通过核验，待补。</p>}
+{a.shares?.map(s=><div class="byline"><a href={'/?day='+s.date+'#daily-sources'}>拾研收件箱 · {s.time} 分享 ↗</a></div>)}
+{a.receipts.filter(r=>r.message||r.href||(!a.shares&&(!dy||(!essay&&r.source_label!=='04-receive')))).map(r=><div class="receipt">
 {(r.source_label||r.forwarded_at||r.href||r.time_anchor!=null)&&<div class="byline">{r.href&&<a href={r.href}>另一次转发 ↗</a>}{r.source_label}　{r.forwarded_at}{r.time_anchor!=null&&`　时间锚点 ${r.time_anchor} 秒`}</div>}
 {r.message!=null&&<blockquote><small>私人留言</small><br/>{r.message}</blockquote>}</div>)}
 {a.id!==a.current&&<p>历史版本　<a class="read" href={'/'+a.current+'.html'}>查看新版 →</a></p>}
 {!a.complete&&a.grade!=='partial'&&<p class="scope">{words(a.coverage)||'材料未齐'} · {a.blocks.length?'仅供核对已有摘录':'尚无可读正文'}，待补原件。{a.publicUrl&&<>　<a href={a.publicUrl} target="_blank" rel="noopener noreferrer">在浏览器打开原站 ↗</a></>}</p>}
 {a.grade==='partial'&&<p>文件已留存，内容提取不全。可以打开核对，也可以重新补件。</p>}
-{a.versions.length>1&&<details><summary>版本与原转发上下文 · {a.versions.length}</summary>{a.versions.map(v=><p><a href={'/'+v.id+'.html'}>{tags[v.changes]}　{v.created}　{a.id===v.id?'本版':''}</a></p>)}</details>}
+{a.versions.length>1&&<details><summary>{essay?'历史版本':'版本与原转发上下文'} · {a.versions.length}</summary>{a.versions.map(v=><p><a href={'/'+v.id+'.html'}>{tags[v.changes]}　{v.created}　{a.id===v.id?'本版':''}</a></p>)}</details>}
 {a.folder&&<details id="supply"><summary>为此条补原件</summary><div class="upload" data-upload-zone>
 <p class="upload-spec">支持 SingleFile HTML（.html/.htm）、PDF、MP4、MOV、M4A、Markdown 与纯文本 · 单文件上限 8 GiB · 纯本机离线解析</p>
 <label class="filepick">选择补件<input type="file" data-target={a.slug} data-previous={a.id} aria-label="指定条目补件" accept=".html,.htm,.pdf,.mp4,.mov,.m4a,.md,.markdown,.txt"/></label>
@@ -42,11 +66,11 @@ const tags={receive:'收件',local:'本机投放',correct:'更正',supplement:'�
 {a.blocks.some(b=>b.raw)&&<option value="raw" selected>原始机转</option>}
 {a.blocks.some(b=>b.edited)&&<option value="edited">整理稿</option>}</select></>}
 {a.original&&<a href={'/'+a.original} target="_blank" rel="noreferrer">{(video||lv)?'打开原片':'打开原件'} ↗</a>}
-{a.download&&<a href={'/'+a.download} download={a.title+a.ext}>下载原件 ↓</a>}
+{a.download&&<a href={'/'+a.download} download={a.title+a.ext}>{dy?'下载精读稿 ↓':'下载原件 ↓'}</a>}
 </div>
 {video&&<p id="rawNotice" class="byline" hidden>原始机转保留识别误差。时间按机器分段，空档没有对应句子。</p>}
-<details id="insight"><summary>AI · 待考虑</summary><p>{words(l?.ai)||'本版暂无解读。'}</p>
-{l?.ai&&<small>仅对应该版摘录，未经本人确认</small>}</details>
+{!dy&&(!wc||l?.ai)&&<details id="insight"><summary>AI · 待考虑</summary><p>{words(l?.ai)||'本版暂无解读。'}</p>
+{l?.ai&&<small>仅对应该版摘录，未经本人确认</small>}</details>}
 {a.stories?.map(s=><details id={'story-'+s.token}><summary>往期早报 · {s.date}　{s.title}</summary>
 {s.parts.map(p=><p>{p.text}　{p.refs.map(r=><a href={r.href}>「{r.quote||r.label}」↘</a>)}</p>)}
 {s.gap&&<p>待核　{words(s.gap)}</p>}{s.opinion&&<blockquote>当时的回应　{words(s.opinion)}</blockquote>}</details>)}
@@ -59,6 +83,9 @@ const tags={receive:'收件',local:'本机投放',correct:'更正',supplement:'�
 {l?.editions?.map(e=><details open={String(e.id)===a.edition} id={'edition'+e.id}><summary>旧稿 · {e.title}</summary><p>{e.deck}</p>{e.body?.map(b=><p>{words(b.text??b)}</p>)}<small>{words(e.limits)}</small></details>)}
 {l?.drafts?.map(d=><details><summary>旧草稿 · 待考虑　{d.created}</summary><p>{words(d.data)}</p></details>)}
 {l?.marks?.length>0&&<details><summary>历史已读记录</summary>{l.marks.map(m=><p>{m.created}</p>)}</details>}
+{(dy||wc)&&<div class="dy-tabs" role="tablist" aria-label={wc?'企微分享阅读':'收藏阅读'}>
+{tabs.map(t=><button type="button" role="tab" id={t.id+'Tab'} aria-controls={t.id} aria-selected={String(t.selected)} tabindex={t.selected?0:-1}>{t.label}</button>)}
+</div>}
 </section>
 {a.snapshot&&<iframe hidden id="snapshot" title="当时原貌" sandbox="" referrerpolicy="no-referrer" data-url={'/'+a.snapshot}></iframe>}
 <section id="anchorRecovery" class="anchor-recovery" role="region" aria-label="原文锚点核验与恢复" hidden></section>
@@ -128,9 +155,24 @@ const tags={receive:'收件',local:'本机投放',correct:'更正',supplement:'�
 </section>
 </div>}
 {video&&a.original&&<div id="player" hidden>{audio?<audio controls preload="metadata" src={'/'+a.original}></audio>:<video playsinline controls preload="metadata" poster={a.cover?'/'+a.cover:undefined} src={'/'+a.original}></video>}</div>}
-<article class:list={['copy',a.kind]} hidden={Boolean(lv)}>
+{wc&&<article class="copy" id="wecomNote" role="tabpanel" aria-labelledby="wecomNoteTab" tabindex="0" hidden>
+ <h2>{wc.title}</h2><p>{wc.lead}</p>
+ {wc.sections.map((s,i)=><section id={'wecomSection'+i}><h3>{s.heading}</h3><p>{s.body}</p>
+  <a href={'#b'+s.block}>对照原文 · {s.quote} ↗</a></section>)}
+ <h3>什么时候不适用</h3><p>{wc.counterexample}</p>
+ <h3>下一次练习</h3><p>{wc.exercise}</p>
+ <a href="#wecomOriginal">回到原文 ↑</a>
+</article>}
+{panels.map(panel=><article class:list={['copy',a.kind]} id={panel.id} role={dy||wc?'tabpanel':undefined}
+ aria-labelledby={dy||wc?panel.id+'Tab':undefined} tabindex={dy||wc?0:undefined} hidden={Boolean(lv)||!panel.selected}>
+{panel.id==='dyOriginal'&&<div class="dy-source">
+{a.douyin?<><strong>{a.douyin.source}</strong>　{dyStatus[a.douyin.status]}
+{a.douyin.basis&&(essay?<details><summary>校对依据</summary>{a.douyin.basis}</details>:<span>校对依据　{a.douyin.basis}</span>)}
+{a.douyin.gaps.map(gap=><span>{gap}</span>)}</>:<span>此版精读没有留存原文，可从原站核对。</span>}
+</div>}
+{panel.id==='dySummary'&&!a.douyin&&<div class="dy-source">历史精读 · 未留存原文</div>}
 {a.frames?.filter(f=>!a.blocks.some(b=>b.src===f.src)).map(f=><figure><img loading="lazy" src={'/'+f.src} alt={f.caption} data-seek={f.frame_time}/><figcaption><button data-seek={f.frame_time}>▶ {f.frame_time} 秒</button>{f.caption}<button data-zoom={'/'+f.src}>放大</button></figcaption></figure>)}
-{a.blocks.map((b,i)=><section id={'b'+i} data-block={b.id} data-time={b.start} data-start={b.start} data-end={b.end} data-raw-start={b.rawTime?.start} data-raw-end={b.rawTime?.end}>
+{a.blocks.map((b,i)=>i>=panel.start&&panel.end>i&&b!==titleBlock&&!(essay&&b.dyOriginal&&b.aside)&&<section id={'b'+i} data-block={b.id} data-time={b.start} data-start={b.start} data-end={b.end} data-raw-start={b.rawTime?.start} data-raw-end={b.rawTime?.end}>
 {b.type==='page'&&<div class="byline">第 {b.page} 页　 <a href={'/'+a.original+'#page='+b.page} target="_blank" rel="noreferrer">原页 ↗</a> <button type="button" class="cite-btn" data-cite-pdf data-block={b.id} data-page={b.page}>标注此页加入议题</button></div>}
 {b.type==='cue'&&<div class="cue-head"><button class="jump" data-seek={b.start}>▶　{timed(b.start)}{b.start%1?'.'+b.start.toFixed(2).split('.')[1]:''}</button><button type="button" class="cite-btn" data-cite-media data-block={b.id} data-start-ms={Math.round((b.start||0)*1000)} data-end-ms={b.end!=null?Math.round(b.end*1000):''} data-quote={(b.text||'').slice(0,240)}>摘录此时点加入议题</button></div>}
 {a.notes?.[b.id]&&<small>{a.notes[b.id]}</small>}
@@ -139,17 +181,24 @@ const tags={receive:'收件',local:'本机投放',correct:'更正',supplement:'�
 {b.regions?.map((r,j)=><a id={'r'+i+'-'+j} class="box" title={r.text} href={'#r'+i+'-'+j} data-region={j} style={'left:'+100*r.bbox[0]+'%;top:'+100*r.bbox[1]+'%;width:'+100*(r.bbox[2]-r.bbox[0])+'%;height:'+100*(r.bbox[3]-r.bbox[1])+'%'}></a>)}</div>
 <figcaption><span class={b.type==='image'&&b.caption===b.text?'line':''}>{b.caption||(!b.text&&b.type==='page'?'原页':'')}</span> <button data-zoom={'/'+b.src}>放大 ↗</button>{video&&b.start!=null&&<button data-seek={b.frameTime??b.start}>▶ {b.frameTime!=null?b.frameTime+' 秒':timed(b.start)}</button>}</figcaption></figure>}
 {!b.src&&b.type==='image'&&<p class="byline">图片待补　{b.caption} {(a.url||a.oldUrl)&&<a href={a.url||a.oldUrl} target="_blank" rel="noreferrer">原站 ↗</a>}</p>}
-{b.type==='heading'?<h2 class="line">{b.text}</h2>:b.code?<pre class="line code"><code>{b.text}</code></pre>:b.table?<table class="line"><thead><tr>{b.table.headers.map(h=><th>{h}</th>)}</tr></thead><tbody>{b.table.rows.map(row=><tr>{row.map(c=><td>{c}</td>)}</tr>)}</tbody></table>:!(b.type==='image'&&b.caption===b.text)&&!b.regions?.length&&b.text&&<p class={b.text.startsWith('$ ')?'line code':'line'} data-raw={b.raw} data-edited={b.edited}>{b.text}</p>}
+{references.has(b.id)?<a class="dy-reference" href={references.get(b.id).url} target="_blank" rel="noopener noreferrer"><span class="line">{references.get(b.id).label}</span> ↗</a>
+ :b.type==='heading'?<h2 class="line">{b.text}</h2>:b.code?<pre class="line code"><code>{b.text}</code></pre>:b.table?<table class="line"><thead><tr>{b.table.headers.map(h=><th>{h}</th>)}</tr></thead><tbody>{b.table.rows.map(row=><tr>{row.map(c=><td>{c}</td>)}</tr>)}</tbody></table>:!(b.type==='image'&&b.caption===b.text)&&!b.regions?.length&&b.text&&<p class={essay&&panel.id==='dySummary'&&b.text.startsWith('阅读范围　')?'line dy-range':b.text.startsWith('$ ')?'line code':'line'} data-raw={b.raw} data-edited={b.edited}>{b.text}</p>}
 {b.regions?.length>0&&<details class="regions"><summary>展开文字 · 划线与页内定位</summary>{b.regions.map((r,j)=><div><button data-region={j}>定位 ↗</button><p class="line" data-offset={b.text.indexOf(r.text)} id={'t'+i+'-'+j}>{r.text}</p></div>)}</details>}
 </section>)}
-</article>
+{panel.id==='dyOriginal'&&[...asides].map(([label,rows])=><details class="dy-aside"><summary>{label}</summary>
+{rows.map(([i,b])=><section id={'b'+i} data-block={b.id}><p class="line">{b.text}</p></section>)}
+</details>)}
+</article>)}
 {a.douyinWorks?.length>0&&<details class="copy">
  <summary>查看本期依据 · {a.douyinWorks.length} 篇精读</summary>
  <ol>{a.douyinWorks.map(w=><li><a href={'/'+w.id+'.html'}>{w.title}</a></li>)}</ol>
 </details>}
 <aside id="rail"><button id="drawer">目录与批注 ↑</button><div>
-<h3>目录</h3><div class="toc">{a.blocks.map((b,i)=>b.type==='heading'?<a href={'#b'+i}>{b.text}</a>:b.type==='page'?<a href={'#b'+i}>{b.src&&<img loading="lazy" src={'/'+(b.thumb||b.src)} alt=""/>}第 {b.page} 页</a>:null)}
-{!a.blocks.some(b=>['heading','page'].includes(b.type))&&<a href="#b0">正文</a>}</div>
+<h3>目录</h3><div class="toc">
+{wc?.sections.map((s,i)=><a href={'#wecomSection'+i}>{s.heading}</a>)}
+{dy&&originalCount>0&&<a href="#b0">原文开头</a>}
+{a.blocks.map((b,i)=>b.type==='heading'?<a href={'#b'+i}>{b.text}</a>:b.type==='page'?<a href={'#b'+i}>{b.src&&<img loading="lazy" src={'/'+(b.thumb||b.src)} alt=""/>}第 {b.page} 页</a>:null)}
+{!a.blocks.slice(originalCount).some(b=>['heading','page'].includes(b.type))&&<a href={'#b'+originalCount}>正文</a>}</div>
 <h3>我的批注</h3><div id="marks"></div></div></aside>
 </div>
 <div id="tools" hidden><button type="button" data-do="mark">划线</button><button type="button" data-do="note">写想法</button><button type="button" data-do="attach">加入议题</button></div>

@@ -71,13 +71,16 @@ printf '%s\n' aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | ./shiyan lookup
 
 ### 抖音收藏与综合研判（可选）
 
+**升级后须重启阅读服务。** 详情模板和日报监听在服务启动时加载。先确认新版已部署，结束正在进行的入库，再按原有方式重启拾研阅读端。浏览器刷新无法更新旧进程。
+
 运行 setup、init 后，抖音入口使用当前 SHIYAN_HOME，未设置时仅抖音命令默认使用 ~/.local/share/shiyan-library。采集需本机 ego-browser 的抖音登录会话、ffmpeg、ffprobe，转写需 macOS Swift 与已安装的本机中文语音模型。首次完整快照建立基线，不能反推历史收藏时间。用户画像放在私有数据根下的 douyin/profile.md。
 
 - `./shiyan douyin record` 采集完整快照。`./shiyan douyin snapshot 新文件` 只导出。`./shiyan douyin report YYYY-MM-DD` 对比本机快照，列出实际观测区间和三类新增。
-- `./shiyan douyin media 作品ID 空目录` 读取授权媒体。`./shiyan douyin analyze 视频路径 另一空目录` 生成本地全文转写、画面拼图和状态。转写与语义分析是两步，后者由本机 Codex 自动化按[精读流程](ops/douyin/WORKFLOW.md)完成。
+- `./shiyan douyin media 作品ID 空目录 [--kind 图文]` 读取授权媒体。`./shiyan douyin analyze 视频路径 另一空目录` 生成本机全文转写、抽帧 OCR、画面拼图和状态。
+- 清理前执行 `./shiyan douyin retain 媒体目录 [分析目录]`。视频为同一作品保留候选文稿和时间范围，优先选取覆盖充分的平台 AI 文稿、平台字幕，再看本机语音和画面文字，图文和原生长文保留正文、原图与逐图 OCR。执行 `./shiyan douyin context 作品ID 版本` 复核原文，由本机 Codex 日报任务结合工作画像按[精读流程](ops/douyin/WORKFLOW.md)生成概要及精读。
 - `./shiyan douyin publish 草稿.json` 核对当日作品分组、证据说明、结论与行动。写入单篇笔记和一篇带原文入口的综合稿。跨日复盘用 from、date 两个日期及覆盖区间内所有精读作品 ID 的 works 数组，保留通用综合字段，不重复传各作品。仅收录有完整精读的作品。不会将视频原件上传或存入阅读库。
-- `./shiyan douyin` 补收已完成的单篇精读。新目录为数据根下的 douyin/collections 和 douyin/briefs，保留旧版 douyin.local.json 作为无原生目录时的兼容入口。来源在启动时加载，切换后重启阅读端。日报生成和综合稿入库不要求阅读端常开。
-- 单篇作品按 ID 去重，综合稿按日期或区间去重。不会因取消收藏而删除历史笔记。已有稿发生冲突时保留原版。备份时另保存数据根下的 douyin 目录，阅读库的 backup 不包含这些快照与原始笔记。
+- `./shiyan douyin` 补收已完成的单篇精读。新目录为数据根下的 douyin/collections 和 douyin/briefs，保留旧版 douyin.local.json 作为无原生目录时的兼容入口。首次创建日报目录会自动开始监听，从旧配置切换到原生目录时重启阅读端。日报生成和综合稿入库不要求阅读端常开。
+- 单篇按 ID 去重，同一作品的原文、画像或实际精读稿变化时为新日报保存独立修订，旧综合稿仍引用原修订。原文、概要页签支持方向键、Home 和 End，历史未留原文的默认显示原精读。综合稿按日期或区间去重。不会因取消收藏而删除历史笔记。已有稿发生冲突时保留原版。备份时另保存数据根下的 douyin 目录，阅读库的 backup 不包含这些快照与原始笔记。
 
 ## 4. 接收企微通知与定时补查
 

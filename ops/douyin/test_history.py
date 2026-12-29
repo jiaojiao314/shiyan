@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -63,6 +64,23 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual([x["id"] for x in second["confirmed"]], ["morning"])
         self.assertEqual([x["id"] for x in second["cross_day_unassigned"]], ["date-unclear"])
         self.assertFalse(second["boundary_estimates"])
+
+    def test_report_counts_same_id_verified_original_without_rewriting_history(self):
+        history.record(self.store, self.first)
+        snap = snapshot("2026-12-04T20:00", "2026-12-04T20:01", ["123", "456", "789"])
+        for row, kind in zip(snap["items"], ["视频", "待核实", "视频"]):
+            row["kind"] = kind
+        path = history.record(self.store, snap)
+        before = path.read_bytes()
+        for work, target in [("123", "123"), ("456", "777")]:
+            raw = json.dumps(dict(id=work, kind="原生长文", work_url="https://www.douyin.com/article/" + target)).encode()
+            directory = self.store.parent / "originals" / work / hashlib.sha256(raw).hexdigest()
+            directory.mkdir(parents=True)
+            (directory / "original.json").write_bytes(raw)
+        report = history.report(self.store, "2026-12-04")
+        self.assertEqual([i["kind"] for i in report["confirmed"]], ["原生长文", "待核实", "视频"])
+        self.assertEqual(report["kind_counts"], {"视频": 1, "原生长文": 1, "图文": 0, "待核实": 1})
+        self.assertEqual(path.read_bytes(), before)
 
     def test_regular_midnight_pair_has_estimated_coverage(self):
         history.record(self.store, snapshot("2026-12-04T00:00", "2026-12-04T00:01", ["a"]))
@@ -180,13 +198,14 @@ const mockPage = {
       save((await listTaskSpaces()).map(s => s.id === 5 ? {...s, ownership:"user"} : s));
     else if (process.env.SCENARIO !== "empty") throw Error("mock error");
   },
+  url:async () => "https://www.douyin.com/video/2",
   evaluate:async () => process.env.SCENARIO === "challenge",
   events:async () => [
     {method:"Network.responseReceived",params:{requestId:2,response:{status:200,
       url:"https://www.douyin.com/aweme/v1/web/aweme/detail/"}}},
     {method:"Network.loadingFinished",params:{requestId:2}}
   ],
-  cdp:async () => ({body:JSON.stringify({status_code:0,aweme_detail:{aweme_id:"2",video:{}}})})
+  cdp:async () => ({body:JSON.stringify({status_code:0,aweme_detail:{aweme_id:"2",video:{duration:1000}}})})
 };
 JS
 /bin/cat
@@ -195,7 +214,7 @@ JS
         state = home / "spaces.json"
         state.write_text("[]")
         def media(work, scenario):
-            args = ["media", work, home / work] if work else ["record"]
+            args = ["media", work, tempfile.mkdtemp(dir=home)] if work else ["record"]
             return subprocess.run([sys.executable, "-IB", MODULE.with_name("douyin"), *args],
                 env={"SHIYAN_HOME":str(home), "HOME":str(home), "PATH":str(home), "SCENARIO":scenario},
                 text=True, capture_output=True)

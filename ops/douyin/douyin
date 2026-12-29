@@ -16,6 +16,7 @@ snapshot = commands.add_parser("snapshot", help="读取完整收藏，生成新�
 snapshot.add_argument("output", type=Path)
 media = commands.add_parser("media", help="从该作品的官方页面获取当次分析需要的媒体")
 media.add_argument("id")
+media.add_argument("--kind", choices=["视频", "图文", "原生长文", "待核实"], help="按收藏清单选择官方详情入口，实际类型以作品为准")
 media.add_argument("output", type=Path, help="一个空目录")
 commands.add_parser("record", help="采集并记录当前账号的完整收藏快照")
 report = commands.add_parser("report", help="输出指定上海日期的可确认新增与边界估计")
@@ -31,6 +32,13 @@ def collect(command, output, store):
     ego = shutil.which("ego-browser") or str(Path.home()/".local/bin/ego-browser")
     name = "抖音收藏日报 · " + ("采集" if command == "snapshot" else "读取作品 " + args.id)
     config = dict(command=command, output=str(output), id=getattr(args, "id", None), spaceName=name)
+    if command == "media":
+        config["kind"] = args.kind
+    elif args.command == "record":
+        paths = history.files(store)
+        if paths:
+            previous = history.normalize(history.load(paths[-1]))
+            config["previous"] = dict(account=previous["account"], ids=[i["id"] for i in previous["items"]])
     source = (root / "douyin-browser.mjs").read_text()
     with TemporaryDirectory(dir=store) as tmp:
         receipt = Path(tmp) / "result.json"

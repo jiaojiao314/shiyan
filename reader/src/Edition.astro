@@ -2,7 +2,7 @@
 const {items,featured,cleanExcerpt}=Astro.props
 const stripMd=typeof cleanExcerpt==='function'?cleanExcerpt:(s=>String(s??''))
 const main=featured||items[0],rest=items.filter(a=>a!==main).slice(0,3)
-const label=a=>(a.isWecomText?'企微文字消息':({article:'文章',video:'视频',audio:'音频',pdf:'文档',text:'文字'}[a.kind]||'材料'))+'　/　'+(!a.complete?'历史摘录 · 待补原件':a.grade==='asr'?'机转待校':'本地原件')
+const label=a=>a.isDouyin?'抖音收藏　/　精读':(a.isWecomText?'企微文字消息':({article:'文章',video:'视频',audio:'音频',pdf:'文档',text:'文字'}[a.kind]||'材料'))+'　/　'+(!a.complete?'历史摘录 · 待补原件':a.grade==='asr'?'机转待校':'本地原件')
 const internal=/(?:\d+\s*[/／]\s*e\d+|\be\d+\b|legacy-\d+|[a-f0-9]{32,64}|采集|抓取|提取过程|页面加载|待补原件|截图|转写过程|本次抽样|验证页面|访问受限|https?:\/\/)/i
 const fmtTime=t=>{
  if(!t)return ''

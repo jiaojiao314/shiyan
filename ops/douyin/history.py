@@ -2,6 +2,7 @@
 """Store complete Douyin collection snapshots and compare them by Shanghai date."""
 from datetime import date, datetime, time, timedelta
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -106,6 +107,29 @@ def record(store, raw):
     return path
 
 
+def retained_kind(store, work):
+    # A collection snapshot is immutable. Only use matching, content-addressed
+    # originals as evidence for the type, never to infer a collection date.
+    if not (work.isascii() and work.isdigit() and len(work) <= 22):
+        return None
+    folder = store.parent / "originals" / work
+    if folder.parent.is_symlink() or folder.is_symlink():
+        return None
+    kinds = set()
+    routes = {"原生长文": "article", "图文": "note", "视频": "video"}
+    for file in folder.glob("*/original.json"):
+        if file.parent.is_symlink() or file.is_symlink() or not file.is_file() or file.stat().st_nlink != 1:
+            continue
+        raw = file.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != file.parent.name:
+            continue
+        original = json.loads(raw)
+        route = routes.get(original.get("kind"))
+        if route and original.get("id") == work and original.get("work_url") == f"https://www.douyin.com/{route}/{work}":
+            kinds.add(original["kind"])
+    return next(iter(kinds)) if len(kinds) == 1 else ("待核实" if kinds else None)
+
+
 def report(store, day):
     start = datetime.combine(date.fromisoformat(day), time.min, SHANGHAI)
     if start.date().isoformat() != day:
@@ -114,7 +138,7 @@ def report(store, day):
     paths = files(store)
     result = dict(date=day, timezone="Asia/Shanghai", account=None, baseline=None,
                   coverage="unobserved", windows=[], confirmed=[], boundary_estimates=[],
-                  cross_day_unassigned=[], notes=[])
+                  cross_day_unassigned=[], notes=[], kind_counts={"视频": 0, "图文": 0, "原生长文": 0, "待核实": 0})
     if not paths:
         result["notes"].append("当前没有完整快照。")
         return result
@@ -172,6 +196,11 @@ def report(store, day):
         for item in result[group]:
             if item["id"] not in seen:
                 seen.add(item["id"])
+                kind = retained_kind(store, item["id"])
+                if kind and kind != item["kind"]:
+                    item["snapshot_kind"], item["kind"] = item["kind"], kind
+                counts = result["kind_counts"]
+                counts[item["kind"] if item["kind"] in counts else "待核实"] += 1
                 unique.append(item)
         result[group] = unique
     return result
