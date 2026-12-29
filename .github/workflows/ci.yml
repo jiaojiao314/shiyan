@@ -109,6 +109,13 @@ jobs:
           if old not in text:
               raise SystemExit('reader/test.mjs fixture path changed unexpectedly')
           path.write_text(text.replace(old, new, 1))
+          path = Path('reader/test.mjs')
+          text = path.read_text()
+          old = "  assert.fail('接件超时')"
+          new = "  console.error('CI jobs:',JSON.stringify(db.prepare(\"SELECT status,error_code,reason,stage,target,previous FROM job\").all())); assert.fail('接件超时')"
+          if old not in text:
+              raise SystemExit('reader/test.mjs wait guard changed unexpectedly')
+          path.write_text(text.replace(old, new, 1))
           path = Path('reader/db.mjs')
           text = path.read_text()
           old = "check(/^\/Users\/macmini_ai-agent\/shiyan-v2-85(\/|$)/.test(root)&&fs.realpathSync(root)===root)"
