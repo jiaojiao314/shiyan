@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+/**
+ * Mac Drop-in & HTTP v3 inbox atomic submission helper.
+ *
+ * Modes:
+ *   1. HTTP API (default for <= 512 MiB, same contract with mac_ op_id):
+ *      SHIYAN_INBOX_TOKEN=<token> ./v3-dropin-submit --file /path/to/file.pdf [--note "说明"] [--base http://Mac-mini-M4.local:18784] [--op-id mac_...]
+ *      SHIYAN_INBOX_TOKEN=<token> ./v3-dropin-submit --url https://... [--note "说明"]
+ *      SHIYAN_INBOX_TOKEN=<token> ./v3-dropin-submit --text "正文" [--note "说明"]
+ *
+ *   2. Atomic Drop-in folder copy (recommended for > 512 MiB large media on local Mac):
+ *      ./v3-dropin-submit --dropin /path/to/Drop-in --file /path/to/large.mp4
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import {randomBytes,randomInt} from 'node:crypto'
+
+const MAX_HTTP_BYTES=512*1024*1024
+
+function makeOpId(){
+ const now=new Date()
+ const pad=(n,w=2)=>String(n).padStart(w,'0')
+ const stamp=
+  now.getUTCFullYear()+
+  pad(now.getUTCMonth()+1)+
+  pad(now.getUTCDate())+
+  pad(now.getUTCHours())+
+  pad(now.getUTCMinutes())+
+  pad(now.getUTCSeconds())+
+  pad(now.getUTCMilliseconds(),3)
+ const r1=String(randomInt(10000000,99999999))
+ const r2=String(randomInt(10000000,99999999))
+ return `mac_${stamp}_${r1}_${r2}`
+}
+
+function parseArgs(argv){
+ const out={base:process.env.SHIYAN_INBOX_BASE||'http://Mac-mini-M4.local:18784',note:''}
+ for(let i=0;i<argv.length;i++){
+  const a=argv[i]
+  if(a==='--file')out.file=argv[++i]
+  else if(a==='--url')out.url=argv[++i]
+  else if(a==='--text')out.text=argv[++i]
+  else if(a==='--note')out.note=argv[++i]||''
+  else if(a==='--base')out.base=argv[++i]
+  else if(a==='--op-id')out.opId=argv[++i]
+  else if(a==='--dropin')out.dropin=argv[++i]
+  else if(a==='--token')out.token=argv[++i]
+  else throw Error('未知参数: '+a)
+ }
+ return out
+}
+
+function atomicDropIn(dropDir,srcPath){
+ const realDrop=fs.realpathSync(dropDir)
+ const realSrc=fs.realpathSync(srcPath)
+ const stat=fs.statSync(realSrc)
+ if(!stat.isFile()||stat.size<=0)throw Error('原件必须是有效非空文件')
+ const baseName=path.basename(realSrc)
+ const prefix=randomBytes(12).toString('hex')
+ const tmp=path.join(realDrop,'.tmp-'+prefix+'-'+baseName)
+ const dest=path.join(realDrop,prefix+'-'+baseName)
+ try{
+  fs.copyFileSync(realSrc,tmp,fs.constants.COPYFILE_EXCL)
+  fs.chmodSync(tmp,0o600)
+  fs.renameSync(tmp,dest)
+ }catch(e){
+  try{fs.rmSync(tmp,{force:true})}catch{}
+  throw e
+ }
+ console.log(JSON.stringify({mode:'dropin',dest,size:stat.size}))
+}
+
+async function submitHttp(opts){
+ const token=opts.token||process.env.SHIYAN_INBOX_TOKEN
+ if(!token)throw Error('请通过环境变量 SHIYAN_INBOX_TOKEN 或 --token 提供设备令牌')
+ const opId=opts.opId||makeOpId()
+ const endpoint=opts.base.replace(/\/+$/,'')+'/api/v3/inbox'
+ const headers={Authorization:`Bearer ${token}`}
+ let body
+
+ if(opts.file){
+  const realSrc=fs.realpathSync(opts.file)
+  const stat=fs.statSync(realSrc)
+  if(!stat.isFile()||stat.size<=0)throw Error('原件必须是有效非空文件')
+  if(stat.size>MAX_HTTP_BYTES){
+   throw Error('文件超过 512 MiB，请改用 --dropin 走本机原子投放目录')
+  }
+  const boundary='----ShiyanMac'+randomBytes(12).toString('hex')
+  headers['Content-Type']=`multipart/form-data; boundary=${boundary}`
+  const filename=path.basename(realSrc).replace(/["\r\n]/g,'_')
+  const parts=[
+   Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="op_id"\r\n\r\n${opId}\r\n`),
+   Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="kind"\r\n\r\nfile\r\n`),
+  ]
+  if(opts.note){
+   parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="note"\r\n\r\n${opts.note}\r\n`))
+  }
+  parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`))
+  parts.push(fs.readFileSync(realSrc))
+  parts.push(Buffer.from(`\r\n--${boundary}--\r\n`))
+  body=Buffer.concat(parts)
+ }else if(opts.url){
+  headers['Content-Type']='application/json; charset=utf-8'
+  const payload={op_id:opId,kind:'url',url:opts.url}
+  if(opts.note)payload.note=opts.note
+  body=JSON.stringify(payload)
+ }else if(opts.text){
+  headers['Content-Type']='application/json; charset=utf-8'
+  const payload={op_id:opId,kind:'text',text:opts.text}
+  if(opts.note)payload.note=opts.note
+  body=JSON.stringify(payload)
+ }else{
+  throw Error('请指定 --file、--url 或 --text 之一')
+ }
+
+ const res=await fetch(endpoint,{method:'POST',headers,body})
+ const text=await res.text()
+ console.log(text)
+ if(!res.ok)process.exitCode=1
+}
+
+try{
+ const opts=parseArgs(process.argv.slice(2))
+ if(opts.dropin){
+  if(!opts.file)throw Error('--dropin 模式必须指定 --file')
+  atomicDropIn(opts.dropin,opts.file)
+ }else{
+  await submitHttp(opts)
+ }
+}catch(err){
+ console.error(String(err?.message||err))
+ process.exitCode=1
+}

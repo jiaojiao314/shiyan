@@ -1,0 +1,320 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "拾研投递",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://Mac-mini-M4.local:18784"
+    }
+  ],
+  "security": [
+    {
+      "device": []
+    }
+  ],
+  "paths": {
+    "/api/v3/inbox": {
+      "post": {
+        "operationId": "submit",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Link"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Text"
+                  }
+                ]
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/File"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已持久化",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "已持久化",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "未确认，参考 code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/inbox/{op_id}": {
+      "get": {
+        "operationId": "receipt",
+        "parameters": [
+          {
+            "name": "op_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{20,80}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已持久化",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "未确认，参考 code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "device": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Link": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "op_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{20,80}$"
+          },
+          "kind": {
+            "const": "url"
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "format": "uri",
+            "pattern": "^https?://"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "op_id",
+          "kind",
+          "url"
+        ]
+      },
+      "Text": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "op_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{20,80}$"
+          },
+          "kind": {
+            "const": "text"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50000
+          },
+          "note": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "op_id",
+          "kind",
+          "text"
+        ]
+      },
+      "File": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "op_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{20,80}$"
+          },
+          "kind": {
+            "const": "file"
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "op_id",
+          "kind",
+          "file"
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "op_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{20,80}$"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "state": {
+            "enum": [
+              "lead",
+              "stored",
+              "ready",
+              "need"
+            ]
+          },
+          "reason": {
+            "enum": [
+              "queued",
+              "extracting",
+              "verified",
+              "card_only",
+              "auth_required",
+              "expired",
+              "missing_media",
+              "unreadable",
+              "incomplete",
+              "blocked"
+            ]
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "maxItems": 30
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "op_id",
+          "receipt_id",
+          "item_id",
+          "version",
+          "state",
+          "reason",
+          "missing",
+          "updated_at"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "op_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9_-]{20,80}$"
+          },
+          "code": {
+            "enum": [
+              "BAD_REQUEST",
+              "UNAUTHORIZED",
+              "FORBIDDEN",
+              "NOT_FOUND",
+              "OP_CONFLICT",
+              "TOO_LARGE",
+              "UNSUPPORTED",
+              "INVALID_INPUT",
+              "RATE_LIMIT",
+              "INTERNAL",
+              "BUSY"
+            ]
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "op_id",
+          "code",
+          "retryable",
+          "request_id"
+        ]
+      }
+    }
+  }
+}

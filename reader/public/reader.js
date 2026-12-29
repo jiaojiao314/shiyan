@@ -25,15 +25,7 @@ function clock(seconds){
  const fraction=String(ms%1000).padStart(3,'0').replace(/0$/,'')
  return part(Math.floor(ms/60000))+':'+part(Math.floor(ms/1000)%60)+'.'+fraction
 }
-const inspecting=new URLSearchParams(globalThis.location?.search).get('inspect')==='1'
-function localLink(href){
- if(!inspecting||!/^\/(?![\/\\]|media\/)/.test(href))return href
- const url=new URL(href,location.origin)
- url.searchParams.set('inspect','1')
- return url.pathname+url.search+url.hash
-}
 function el(tag,text,attrs={}){
- if(tag==='a'&&attrs.href)attrs={...attrs,href:localLink(attrs.href)}
  const n=document.createElement(tag)
  if(text!=null)n.textContent=text
  Object.assign(n,attrs)
@@ -768,7 +760,7 @@ async function runSearch(rawQ,{pushUrl=true}={}){
  }
  if(pushUrl){
   const nextUrl='/search.html?q='+encodeURIComponent(q)
-  history.replaceState(null,'',localLink(nextUrl))
+  history.replaceState(null,'',nextUrl)
  }
  results.replaceChildren(el('p','正在本机检索…',{className:'search-loading'}))
  let res,data
@@ -795,7 +787,7 @@ async function runSearch(rawQ,{pushUrl=true}={}){
   )
   const acts=el('div',null,{className:'card-actions'})
   const retry=el('button','重试搜索',{type:'button',className:'btn-primary',onclick:()=>runSearch(q,{pushUrl:false})})
-  const clear=el('button','清除关键词',{type:'button',onclick:()=>{$('#search input[name=q]').value='';$('#search input[name=q]').focus();results.replaceChildren();history.replaceState(null,'',localLink('/search.html'))}})
+  const clear=el('button','清除关键词',{type:'button',onclick:()=>{$('#search input[name=q]').value='';$('#search input[name=q]').focus();results.replaceChildren();history.replaceState(null,'','/search.html')}})
   acts.append(retry,clear)
   errBox.append(acts)
   results.append(errBox)
@@ -835,7 +827,7 @@ async function runSearch(rawQ,{pushUrl=true}={}){
    el('p',`已检索本机已收录的 ${data.scope.complete_articles} 篇全文、个人批注与议题判断（支持 1–2 字中文、简繁与常见别名）。若相关文章尚未收录，可前往收件箱投放。`)
   )
   const acts=el('div',null,{className:'card-actions'})
-  const clear=el('button','清除关键词',{type:'button',className:'btn-primary',onclick:()=>{$('#search input[name=q]').value='';$('#search input[name=q]').focus();results.replaceChildren();history.replaceState(null,'',localLink('/search.html'))}})
+  const clear=el('button','清除关键词',{type:'button',className:'btn-primary',onclick:()=>{$('#search input[name=q]').value='';$('#search input[name=q]').focus();results.replaceChildren();history.replaceState(null,'','/search.html')}})
   const archive=link('翻阅往期 →','/archive.html');archive.className='btn-link'
   const inbox=link('去收件箱投放 ↗','/inbox.html');inbox.className='btn-link'
   acts.append(clear,archive,inbox)
@@ -1162,46 +1154,7 @@ function read(){
  const block=line=>line.closest('[data-block]')
  const list=()=>S.marks.filter(m=>m.revision===revision)
  const originals=new Map(lines.map(line=>[line,line.textContent]))
- const tabs=all('.dy-tabs [role=tab]')
- function showTab(id){
-  if(snapshot&&!snapshot.hidden)mode()
-  for(const title of all('[data-dy-title]'))title.hidden=title.dataset.dyTitle!==id
-  for(const tab of tabs){
-   const active=tab.getAttribute('aria-controls')===id
-   tab.setAttribute('aria-selected',String(active))
-   tab.tabIndex=active?0:-1
-   document.getElementById(tab.getAttribute('aria-controls')).hidden=!active
-  }
-  for(const link of all('#rail .toc a')){
-   link.hidden=!!document.getElementById(link.hash.slice(1))?.closest('[hidden]')
-  }
-  tools.hidden=true
-  selected=null
- }
  let selected,focused,frame
- if(tabs.length){
-  showTab(tabs.find(t=>t.tabIndex===0).getAttribute('aria-controls'))
-  for(const tab of tabs){
-   tab.onclick=()=>{
-    const id=tab.getAttribute('aria-controls')
-    showTab(id)
-    const url=new URL(location.href)
-    for(const key of ['note','q','aliases','variant','t_ms'])url.searchParams.delete(key)
-    url.hash=id
-    history.replaceState(history.state,'',url)
-    clearSearchHighlights()
-    if(recoveryBox)recoveryBox.hidden=true
-   }
-   tab.onkeydown=e=>{
-    const next={ArrowRight:1,ArrowLeft:-1,Home:0,End:tabs.length-1}[e.key]
-    if(next==null)return
-    e.preventDefault()
-    const index=e.key.startsWith('Arrow')?(tabs.indexOf(tab)+next+tabs.length)%tabs.length:next
-    tabs[index].focus()
-    tabs[index].click()
-   }
-  }
- }
  let cues=[]
  function syncPlayback(){
   const next=atTime(cues,media.currentTime)
@@ -1289,17 +1242,10 @@ function read(){
  }
  function locate(target){
   if(!target)return
-  const title=target.closest('[data-dy-title]')
-  if(title?.hidden)showTab(title.dataset.dyTitle)
-  const panel=target.closest('article[role=tabpanel]')
-  if(panel?.hidden&&tabs.length)showTab(panel.id)
   if(target.classList.contains('box')){block(target)?.scrollIntoView({block:'start'});region(target);return}
   for(let n=target;n;n=n.parentElement)if(n.tagName==='DETAILS')n.open=true
   rail.classList.remove('open')
-  // Keep a short expanded row at the same reading line used by remember().
-  const row=target.closest('.dy-aside section')
-  if(row&&row.offsetHeight<innerHeight*.7)window.scrollBy(0,row.getBoundingClientRect().top-innerHeight*.25+1)
-  else target.scrollIntoView({block:target.offsetHeight>innerHeight*.7?'start':'center'})
+  target.scrollIntoView({block:target.offsetHeight>innerHeight*.7?'start':'center'})
   if(target.offsetHeight<innerHeight*.4)target.animate([{backgroundColor:'#f0b94c'},{backgroundColor:'transparent'}],1400)
  }
  const T2S_LITE=new Map([
@@ -1470,12 +1416,7 @@ function read(){
   recoveryBox.append(acts)
   recoveryBox.scrollIntoView({block:'nearest'})
  }
- function savedBlock(){
-  const p=S.progress.find(p=>p.slug===slug&&(!tabs.length||p.revision===revision))
-  return p&&blocks.find(b=>b.dataset.block===p.block)
- }
- function navigate(event){
-  const navigation=performance.getEntriesByType('navigation')[0]?.type
+ function navigate(){
   const hash=decodeURIComponent(location.hash.slice(1)),params=new URLSearchParams(location.search)
   const noteParam=params.get('note')||(hash.startsWith('note-')?hash.slice(5):null)
   const m=noteParam?S.marks.find(x=>x.id===noteParam):null
@@ -1535,19 +1476,11 @@ function read(){
    const hitMark=q?applySearchHighlight(line||dest,q,aliases):null
    locate(hitMark||line||dest)
    if(line?.closest('.regions'))region(line.parentElement.querySelector('button'))
-  }else if(tabs.some(tab=>tab.getAttribute('aria-controls')===hash)){
-   showTab(hash)
-   // Only a document reload may resume reading inside an explicit tab.
-   const target=!event&&navigation==='reload'&&savedBlock()
-   if(target&&document.getElementById(hash).contains(target))locate(target)
-   else window.scrollTo(0,0)
   }else if(hash)locate(document.getElementById(hash))
-  else if($('#dySummary')&&params.get('q')){
-   // Title hits have no block fragment. The indexed page title is the analysis.
-   showTab('dySummary')
-   const title=$('h1 [data-dy-title="dySummary"]')||$('h1')
-   locate(applySearchHighlight(title,params.get('q'),(params.get('aliases')||'').split(','))||title)
-  }else if(navigation!=='back_forward')locate(savedBlock())
+  else if(!performance.getEntriesByType('navigation').some(n=>n.type==='back_forward')){
+   const p=S.progress.find(p=>p.slug===slug)
+   if(p)locate(blocks.find(b=>b.dataset.block===p.block))
+  }
  }
  function select(){
   const s=getSelection()
@@ -1734,7 +1667,7 @@ function read(){
   if(target.dataset.zoom)zoom(target.dataset.zoom)
  }
  $('#drawer').onclick=()=>rail.classList.toggle('open')
- $('#insight')?.addEventListener('click',e=>{
+ $('#insight').addEventListener('click',e=>{
   const a=e.target.closest('a')
   if(a?.hash&&a.getAttribute('href').startsWith('#')){
    e.preventDefault()
@@ -1747,7 +1680,6 @@ function read(){
  let wait,last,readyToRemember=false,userScrolled=false
  setTimeout(()=>{readyToRemember=true},650)
  function remember(force=false){
-  if(inspecting)return
   if(!userScrolled&&!force)return
   const active=blocks.find(b=>b.getBoundingClientRect().bottom>innerHeight*.25)
   if(!active||active===last||layout.hidden)return

@@ -9,7 +9,7 @@ export function initRoTokenSchema(db){
  db.exec(`
  CREATE TABLE IF NOT EXISTS v3_ro_bot_token(
   token_id TEXT PRIMARY KEY,
-  bot_id TEXT NOT NULL CHECK(bot_id IN ('reviewer')),
+  bot_id TEXT NOT NULL CHECK(bot_id IN ('02','03','05','07','09')),
   token_sha TEXT NOT NULL UNIQUE,
   label TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -21,7 +21,7 @@ export function initRoTokenSchema(db){
 
 export function createRoBotToken(db,{botId,label}){
  if(typeof botId!=='string'||!ALLOWED_BOT_SET.has(botId)){
-  throw Error('只读角色必须为 reviewer')
+  throw Error('仅允许为内部五 Bot（02/03/05/07/09）签发只读令牌，严禁外部共享 Bot 接入')
  }
  if(typeof label!=='string'||!label.trim()||label.length>120){
   throw Error('label 无效')
@@ -82,7 +82,7 @@ function makeRoErr(code,retryable=false,rid=null){
 }
 
 /**
- * Scoped read-only HTTP RPC endpoint.
+ * Private LAN read-only HTTP RPC endpoint for ProM4 internal bots (05/07) and MiniM4 bots.
  * Always opens an independent SQLite ?mode=ro + PRAGMA query_only=ON connection and delegates
  * strictly to shiyan-ro.mjs createRoHandler(). Never logs query or quote content.
  */
@@ -160,7 +160,7 @@ async function cli(){
   }else if(sub==='revoke'){
    console.log(JSON.stringify(revokeRoBotToken(db,{tokenId:flag('--token-id'),botId:flag('--bot')})))
   }else{
-   console.error('用法: ./run ro-token create --bot reviewer --label <name> | list | revoke --token-id <id> | --bot <id>')
+   console.error('用法: ./run ro-token create --bot <02|03|05|07|09> --label <name> | list | revoke --token-id <id> | --bot <id>')
    process.exitCode=1
   }
  }catch(e){

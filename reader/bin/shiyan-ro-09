@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+umask 077
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+export SHIYAN_RO_BOT_ID="09"
+if [ -z "${SHIYAN_RO_DB:-}" ]; then
+  OPS_DIR="/Users/macmini_ai-agent/shiyan-v2-85/ops"
+  LIVE_ROOT=""
+  if [ -f "$OPS_DIR/live.json" ]; then
+    NODE_BIN="/Users/macmini_ai-agent/.nvm/versions/node/v22.22.0/bin/node"
+    [ -x "$NODE_BIN" ] || NODE_BIN=$(command -v node)
+    LIVE_ROOT=$("$NODE_BIN" -e '
+      const fs=require("node:fs");
+      try{
+        const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+        if(typeof j.root==="string"&&/^[A-Za-z0-9._-]+$/.test(j.root))process.stdout.write(j.root);
+      }catch{}
+    ' "$OPS_DIR/live.json" 2>/dev/null || true)
+  fi
+  SHIYAN_RO_DB="$OPS_DIR/${LIVE_ROOT:-production-2193d8090faf}/reader/reader.sqlite"
+  export SHIYAN_RO_DB
+fi
+if [ "$#" -eq 0 ]; then
+  set -- rpc
+fi
+exec "$SCRIPT_DIR/../shiyan-ro" "$@"

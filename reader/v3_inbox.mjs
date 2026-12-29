@@ -1,4 +1,3 @@
-import {fileURLToPath} from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
 import {spawnSync} from 'node:child_process'
@@ -828,7 +827,7 @@ async function extractHtmlArticle(html,{baseUrl,fetcher,resolver}){
 }
 
 // Run PyMuPDF (-IB) + macOS Vision OCR fallback for scanned PDF pages
-const PD_PYTHON=fileURLToPath(new URL('../capture/.venv/bin/python',import.meta.url))
+const PD_PYTHON='/Users/macmini_ai-agent/shiyan-v2-81/.capture/pd/bin/python'
 const VISION_SWIFT=new URL('./vision_ocr.swift',import.meta.url).pathname
 
 function runVisionOcr(imagePath){

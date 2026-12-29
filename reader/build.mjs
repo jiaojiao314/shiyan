@@ -69,7 +69,7 @@ export function store(src,ext,bytes){
  return dest
 }
 export async function convert(input,sha){
- const command=process.env.SHIYAN_CONVERT||path.resolve('../capture/convert')
+ const command=process.env.SHIYAN_CONVERT||path.resolve('../../shiyan-v2-capture/capture/convert')
  const dir=folder(home+'/runtime/'+key())
  try{
   await promisify(execFile)(safe(command),[safe(input),dir],{timeout:14500000})
