@@ -1,13 +1,52 @@
 #!/bin/sh
 set -eu
-cd -P "$(dirname "$0")"
-case "${1:-}" in
-  test)
-    shift
-    unset SHIYAN_HOME SHIYAN_NODE SHIYAN_CONVERT SHIYAN_GUARD SHIYAN_ALLOW_LAN_LISTEN NODE_PATH NODE_OPTIONS
-    export ASTRO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1
-    /bin/sh ../ops/check-node.sh
-    node ../capture/check.mjs
-    exec node --test "$@" ./*.test.mjs ../ops/douyin/*.test.mjs ;;
-  *) echo "Usage: ./run test [node test options]" >&2; exit 2 ;;
+umask 077
+export ORIG_PWD="$PWD"
+cd "$(dirname "$0")"
+ROOT=${SHIYAN_HOME:?请指定隔离根目录}
+case "$ROOT" in /Users/macmini_ai-agent/shiyan-v2-85|/Users/macmini_ai-agent/shiyan-v2-85/*) ;; *) echo "请指定绝对路径" >&2; exit 1;; esac
+test -d "$ROOT" && test "$(cd "$ROOT" && pwd -P)" = "$ROOT" || exit 1
+test "$ROOT" != / && test "$ROOT" != "$HOME" || exit 1
+for dir in "$ROOT/reader" "$ROOT/reader/runtime" "$ROOT/reader/runtime/tmp" "$ROOT/reader/runtime/cache"; do
+ test ! -L "$dir" || exit 1
+ mkdir -p "$dir"
+ test "$(cd "$dir" && pwd -P)" = "$dir" || exit 1
+done
+export SHIYAN_HOME="$ROOT" HOME="$ROOT/reader/runtime"
+export TMPDIR="$HOME/tmp" XDG_CACHE_HOME="$HOME/cache" ASTRO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1
+unset NODE_PATH
+task=${1:-help}
+if [ "$#" -gt 0 ]; then shift; fi
+case "$task" in
+ import|receive|scan|retry|lookup) exec node ./ingest.mjs "$task" "$@" ;;
+ inbox-token) exec node ./v3_inbox.mjs "$@" ;;
+ ro-token) exec node ./v3_ro_http.mjs "$@" ;;
+ import-long-video) exec node ./v3_long_video_ui.mjs "$@" ;;
+ editorial-d3) exec node ./v3_editorial_d3.mjs "$@" ;;
+ editorial-run) exec node --input-type=module -e "
+import fs from 'node:fs'
+import path from 'node:path'
+import {dbOpen} from './db.mjs'
+import {runEditorialPipeline} from './v3_editorial.mjs'
+const args=process.argv.slice(1)
+let inputPath=null
+for(let i=0;i<args.length;i++){
+ if(args[i]==='--input'&&args[i+1]){inputPath=args[++i]}
+ else if(!args[i].startsWith('-')&&!inputPath){inputPath=args[i]}
+}
+if(!inputPath){console.error('用法: ./run editorial-run --input <json>');process.exit(1)}
+const resolved=path.isAbsolute(inputPath)?inputPath:(fs.existsSync(inputPath)?path.resolve(inputPath):path.resolve(process.env.ORIG_PWD||process.cwd(),inputPath))
+const raw=JSON.parse(fs.readFileSync(resolved,'utf8'))
+const db=dbOpen()
+try{
+ const res=await runEditorialPipeline(raw,{db})
+ console.log(JSON.stringify({job:res.I.job,tier:res.S3.tier,push:res.S3.push,s4_decision:res.S4.decision,s5_decision:res.S5.decision,title:res.S3.title.text,figures:res.S5.figures.map(f=>f.image_id)}))
+}finally{db.close()}
+" -- "$@" ;;
+ search-backfill) exec node -e "import('./db.mjs').then(m=>{const db=m.dbOpen();console.log(JSON.stringify(m.searchBackfill(db)));db.close()})" ;;
+ serve) exec node ./server.mjs ;;
+ test) exec node --test ./test.mjs ;;
+ backup|grant|revoke) exec node ./archive.mjs "$task" "$@" ;;
+ export) exec node ./archive.mjs ;;
+ *) echo "./run import PATH | receive PATH | lookup | scan | retry | inbox-token create|list|revoke | ro-token create|list|revoke | import-long-video ARTIFACT | editorial-d3 --out DIR | editorial-run --input JSON | search-backfill | serve | test | backup | export | grant ISSUE SINCE UNTIL EXPIRES | revoke ISSUE" >&2; exit 1 ;;
 esac

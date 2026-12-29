@@ -48,20 +48,6 @@ summary{cursor:pointer}
 .heading{max-width:925px;margin:54px auto 30px}
 .heading h1{margin:.3em 0}
 .switch{margin:22px 0}
-.dy-tabs{display:flex;gap:28px;border-bottom:1px solid var(--rule)}
-.dy-tabs button{min-height:46px;padding:6px 12px;border:0;border-radius:0;border-bottom:3px solid transparent;font:600 19px var(--serif)}
-.dy-tabs [aria-selected=true]{color:var(--accent);border-bottom-color:currentColor}
-.dy-source{font:14px/1.8 system-ui;color:var(--muted);padding:12px 16px;background:var(--surface);border-left:2px solid var(--rule)}
-.dy-source span{display:block}
-#dySummary h2,.heading:has([data-dy-title]) ~ .layout #dyOriginal h2{margin-top:1em;font-size:1.25em}
-.heading:has([data-dy-title])>details:not([open]),.heading:has([data-dy-title])>.switch{display:inline-flex;vertical-align:middle;border:0;margin:0 1.4em 0 0;padding:0;font:14px/1.7 system-ui;color:var(--muted)}
-.copy[role=tabpanel]:target{background:transparent}
-.dy-source details{border:0;padding:0}
-.dy-reference,.dy-range,.dy-aside{font:15px/1.8 system-ui;color:var(--muted)}
-.dy-aside section:not(:only-of-type){display:grid;grid-template-columns:3ch minmax(0,1fr);gap:1em;counter-increment:frame}
-.dy-aside section:not(:only-of-type)::before{content:counter(frame);margin-top:1em;text-align:right;font-variant-numeric:tabular-nums;color:var(--accent)}
-.dy-reference{display:inline-block;color:var(--accent);text-decoration:underline;text-underline-offset:4px}
-.dy-range{border-top:1px solid var(--rule);padding-top:1em}
 #insight{border-bottom:1px solid var(--rule);padding:14px 0;font-size:15px}
 .layout{display:grid;grid-template-columns:minmax(0,680px) 200px;justify-content:center;gap:45px}
 .copy{font:19px/1.98 var(--serif);letter-spacing:.015em;min-width:0}
@@ -526,26 +512,3 @@ body[data-layout="daily-edition"] .pending-grid {grid-template-columns:repeat(au
   body[data-layout="daily-edition"] nav {gap:0;margin:0 auto}
   body[data-layout="daily-edition"] .folio {font-size:12px;letter-spacing:0;gap:4px}
 }
-
-#daily-sources{border-block:1px solid var(--rule);padding:15px 0 20px;margin:0 0 22px}
-#daily-sources:target{background:transparent}
-#wecomNote:not([hidden])~#rail :is(#marks,.toc+h3){display:none}
-#daily-sources header,#daily-sources header div{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 18px;justify-content:space-between}
-#daily-sources h2,#daily-sources h3{margin:0;font:700 22px/1.5 var(--serif)}
-#daily-sources time,#daily-sources h3 span,#daily-sources header a,.source-pair p,.source-story div{font:500 14px/1.65 system-ui;color:var(--muted)}
-#daily-sources h3 span,#daily-sources time{margin-left:8px}
-#daily-sources a:hover,.source-story div a,#daily-sources header a{color:var(--accent)}
-.source-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;margin-top:14px}
-.source-pair>section{border-top:2px solid #617964;padding-top:10px}
-#daily-sources h3{font-size:18px}
-.source-pair p{margin:2px 0 6px}
-.source-story{font:600 18px/1.55 var(--serif);padding:9px 0}
-.source-story>a{display:block}
-.source-story>a,.heading:has(#wecomNoteTab) h1{text-wrap:balance}
-.source-story+.source-story{border-top:1px dotted var(--rule)}
-.source-story div{margin-top:4px}
-#wecomNote h2{margin-top:.2em;font-size:1.45em}
-#wecomNote h3{margin:1.6em 0 .4em;font-size:1.15em}
-#wecomNote p{white-space:pre-line;margin:0 0 .6em}
-#wecomNote a{font:15px/1.7 system-ui}
-@media(max-width:700px){.source-pair{grid-template-columns:1fr;gap:14px}}
