@@ -20,7 +20,7 @@ if (pending && space.spaceId !== pending.id) throw new Error("采集窗口已变
 if (options.resumeFile) await fs.unlink(options.resumeFile);
 // The default p1 may be ego lite's extension/new-tab target, which blocks
 // agent CDP access. Always create a normal about:blank page for collection.
-const page = await space.newPage();
+const page = typeof space.newPage === "function" ? await space.newPage() : space.page("p1");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const decode = (s) => JSON.parse(s.base64Encoded ? Buffer.from(s.body, "base64").toString("utf8") : s.body);
 const collectionPath = "/aweme/v1/web/aweme/listcollection/";
