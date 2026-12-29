@@ -48,15 +48,19 @@ jobs:
           mkdir -p "$SHIYAN_HOME/reader/runtime/tmp" "$SHIYAN_HOME/reader/runtime/cache" "$SHIYAN_HOME/capture"
           chmod 700 "$SHIYAN_HOME" "$SHIYAN_HOME/reader" "$SHIYAN_HOME/reader/runtime" "$SHIYAN_HOME/reader/runtime/tmp" "$SHIYAN_HOME/reader/runtime/cache" "$SHIYAN_HOME/capture"
           fixture="$RUNNER_TEMP/shiyan-fixtures"
-          mkdir -p "$fixture/mp4" "$fixture/html"
+          mkdir -p "$fixture/mp4" "$fixture/html/original_files"
           ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=black:s=16x16:d=1 -an -c:v libx264 -pix_fmt yuv420p "$fixture/mp4/original.mp4"
           python3 - <<'PY2'
           from pathlib import Path
           import base64
           pixel = base64.b64encode(bytes.fromhex('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c6360000000020001e221bc330000000049454e44ae426082')).decode()
-          images = ''.join(f'<img src="data:image/png;base64,{pixel}" alt="图{i}">' for i in range(9))
+          root = Path(__import__('os').environ['RUNNER_TEMP'])/'shiyan-fixtures/html'
+          png = base64.b64decode(pixel)
+          for i in range(9):
+              (root/'original_files'/f'image{i}.png').write_bytes(png)
+          images = ''.join(f'<img src="original_files/image{i}.png" alt="图{i}">' for i in range(9))
           html = '<!-- Page saved with SingleFile\nurl: https://example.org/article\n--><html><head><title>CI fixture</title></head><body><p>CI fixture article</p>'+images+'</body></html>'
-          (Path(__import__('os').environ['RUNNER_TEMP'])/'shiyan-fixtures/html/original.html').write_text(html)
+          (root/'original.html').write_text(html)
           PY2
           # The checked-in run guard came from a local path. In CI, keep its
           # absolute-path and symlink checks while allowing runner.temp roots.
