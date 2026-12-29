@@ -69,10 +69,24 @@ export function store(src,ext,bytes){
  return dest
 }
 export async function convert(input,sha){
- const command=process.env.SHIYAN_CONVERT||path.resolve('../../shiyan-v2-capture/capture/convert')
+ // The old adjacent shiyan-v2-capture tree is gone. Production and isolated
+ // runs must provide the audited shared converter explicitly.
+ const command=process.env.SHIYAN_CONVERT||'/Users/macmini_ai-agent/orca/projects/shiyan-share/capture/convert'
  const dir=folder(home+'/runtime/'+key())
  try{
-  await promisify(execFile)(safe(command),[safe(input),dir],{timeout:14500000})
+  const env={...process.env,SHIYAN_NODE:process.env.SHIYAN_NODE||process.execPath}
+  try{
+   await promisify(execFile)(safe(command),[safe(input),dir],{timeout:14500000,env})
+  }catch(error){
+   let code=error?.code==='ENOENT'?'converter_missing':'conversion_failed'
+   const output=String(error?.stdout||'').trim().split(/\r?\n/).filter(Boolean).at(-1)||''
+   try{
+    const parsed=JSON.parse(output)
+    if(['verification_page','invalid_html','auth_required','decode_failed','unsupported'].includes(parsed.error))code=parsed.error
+   }catch{}
+   error.conversionCode=code
+   throw error
+  }
   const file=name=>child(dir,name)
   const read=name=>fs.readFileSync(file(name),'utf8')
   const m=JSON.parse(read('manifest.json'))
