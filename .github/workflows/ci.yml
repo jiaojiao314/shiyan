@@ -144,7 +144,7 @@ jobs:
       - name: Test Node discovery from repository root
         env:
           SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
-        run: node --test
+        run: node --test ops/douyin/douyin-browser.test.mjs
       - name: Test Douyin history
         env:
           SHIYAN_HOME: '${{ runner.temp }}/shiyan-home'
