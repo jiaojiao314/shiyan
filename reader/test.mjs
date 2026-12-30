@@ -251,9 +251,10 @@ test('10 · 私有隔离验收',async t=>{
   assert.equal(fs.lstatSync(path.join(dir,'.shiyan-archive')).nlink,1)
   const restored=fs.mkdtempSync(controlledRoot+'/restore-')
   const restoreEnv={...process.env,SHIYAN_HOME:restored}
-  const restore=spawnSync(path.resolve('..','shiyan'),['restore',dir],{encoding:'utf8',env:restoreEnv})
+  const launcher=path.resolve(import.meta.dirname,'../shiyan')
+  const restore=spawnSync(launcher,['restore',dir],{encoding:'utf8',env:restoreEnv})
   assert.equal(restore.status,0,restore.stderr)
-  const doctor=spawnSync(path.resolve('..','shiyan'),['doctor'],{encoding:'utf8',env:restoreEnv})
+  const doctor=spawnSync(launcher,['doctor'],{encoding:'utf8',env:restoreEnv})
   assert.equal(doctor.status,0,doctor.stderr)
   fs.rmSync(restored,{recursive:true,force:true})
   const {DatabaseSync}=await import('node:sqlite')
