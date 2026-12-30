@@ -28,7 +28,7 @@ mkdir -p "$SHIYAN_HOME"
 * 补件至少含 op=supplement、独立 event_id、target、previous、attachment，继承原转发上下文，可补不冲突的已核 source_key、source_url 或 source_label。更正含 op=correct、独立 event_id、target、previous 和全量初收字段，完整件重带附件。明确 null 清空可空字段，旧版可回查。target 始终指最初事件，previous 是当前已接受版本。target 为 null 时仅允许唯一可信完整原链，无唯一命中待核。定向补件和更正不新增转发。
 * stdout 每行回执含 line（从 1 起）、status、revision、reason、business_status、grade。accepted 推进，duplicate 返回原操作当时的版本。重放先核载荷和附件摘要，再比较前版，不回退。review 和 rejected 均返回 null 版本，不能作为前版，存在此类行时退出非零。各行独立提交，其他行继续。同号变载荷、冲突或过期前版拒绝。原件按 SHA-256 存储。SQLite 事务切换当前版和搜索文本，页面从同一快照按需渲染。转换失败不切版，尚未引用的文件不对外提供。
 * `./run lookup < 私有事件号文件` 仅本机账户只读核对。每行一个原始事件别名，stdout 逐行含 line、status（pending、complete、unknown）、revision、grade。回执遗失优先原样重投核对原操作版本，lookup 返回当前业务状态。
-* `./run export` 导出私有 Markdown。`./run backup` 在 reader 下生成包含 SQLite 和媒体的私有副本，清空授权、入口密钥和投放队列。暂停写入后执行。迁移恢复仍需 ops 核对许可和投影。未加密，请勿放入同步目录。Bot 默认无授权，仅显式 `./run grant ISSUE SINCE UNTIL EXPIRES` 后可带 Bearer 令牌按 issue、as_of 查询 /v1/search、/v1/get_evidence、/v1/get_judgment。时间使用 UTC 毫秒 ISO 格式。仅提供明确挂入议题的选段及本人判断，不提供留言、私注或全文。`./run revoke ISSUE` 撤销。
+* `./run export` 导出私有 Markdown。`./run backup` 在 reader 下生成包含 SQLite 和媒体的私有副本，完成 WAL checkpoint 后原子写入 `.shiyan-archive` 封存标记，再清空授权、入口密钥和投放队列。失败的备份不会留下可恢复的封存目录。暂停写入后执行。迁移恢复仍需 ops 核对许可和投影。未加密，请勿放入同步目录。Bot 默认无授权，仅显式 `./run grant ISSUE SINCE UNTIL EXPIRES` 后可带 Bearer 令牌按 issue、as_of 查询 /v1/search、/v1/get_evidence、/v1/get_judgment。时间使用 UTC 毫秒 ISO 格式。仅提供明确挂入议题的选段及本人判断，不提供留言、私注或全文。`./run revoke ISSUE` 撤销。
 
 ### 网页补件与业务状态
 

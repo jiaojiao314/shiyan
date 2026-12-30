@@ -247,6 +247,15 @@ test('10 · 私有隔离验收',async t=>{
  await t.test('备份、恢复、导出、授权清空和完整性',async()=>{
   const dir=cli('backup').stdout.trim()
   assert.ok(dir.startsWith(home+'/backup-'))
+  assert.equal(fs.readFileSync(path.join(dir,'.shiyan-archive'),'utf8'),'shiyan-archive-v1\n')
+  assert.equal(fs.lstatSync(path.join(dir,'.shiyan-archive')).nlink,1)
+  const restored=fs.mkdtempSync(controlledRoot+'/restore-')
+  const restoreEnv={...process.env,SHIYAN_HOME:restored}
+  const restore=spawnSync(path.resolve('..','shiyan'),['restore',dir],{encoding:'utf8',env:restoreEnv})
+  assert.equal(restore.status,0,restore.stderr)
+  const doctor=spawnSync(path.resolve('..','shiyan'),['doctor'],{encoding:'utf8',env:restoreEnv})
+  assert.equal(doctor.status,0,doctor.stderr)
+  fs.rmSync(restored,{recursive:true,force:true})
   const {DatabaseSync}=await import('node:sqlite')
   const copy=new DatabaseSync(dir+'/reader/reader.sqlite',{readOnly:true})
   assert.deepEqual(state(copy),state(db))
