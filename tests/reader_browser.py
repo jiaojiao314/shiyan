@@ -110,13 +110,12 @@ def main():
     parser.add_argument("--wecom", action="store_true", help="also exercise the WeCom CLI on the reader's Node 22 LTS")
     args = parser.parse_args()
     os.umask(0o077)
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp = str(Path(tmp).resolve())
-        user_home = Path(tmp) / "home"
-        user_home.mkdir(mode=0o700)
-        root = Path(tmp) / "library"
-        root.mkdir(mode=0o700)
-        env = dict(PATH=os.environ["PATH"], HOME=str(user_home), TMPDIR=tmp,
+    tmp = Path(tempfile.mkdtemp(prefix="shiyan-browser-home-", dir=os.path.realpath(tempfile.gettempdir())))
+    tmp.chmod(0o700)
+    root = Path(tempfile.mkdtemp(prefix="library-", dir=tmp))
+    root.chmod(0o700)
+    try:
+        env = dict(PATH=os.environ["PATH"], HOME=str(tmp), SHIYAN_USER_HOME=str(tmp), TMPDIR=str(tmp),
                    SHIYAN_HOME=str(root), PORT="0")
         subprocess.run([CLI, "init"], env=env, check=True)
         server = subprocess.Popen([CLI, "start"], env=env)
@@ -144,6 +143,9 @@ def main():
         finally:
             server.terminate()
             server.wait(timeout=10)
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

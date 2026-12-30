@@ -22,6 +22,7 @@ if(cmd==='grant'){
  for(const name of ['reader/media']){
   if(fs.existsSync(root+'/'+name))fs.cpSync(root+'/'+name,dir+'/'+name,{recursive:true,filter:p=>{const s=fs.lstatSync(p);return s.isDirectory()||s.isFile()&&s.nlink===1}})
  }
+ fs.writeFileSync(dir+'/.shiyan-archive','shiyan-archive-v1\n',{mode:0o600})
  console.log(dir)
 }else if(!cmd){
  const dir=home+'/export-'+key()

@@ -168,15 +168,19 @@ def run(page, base, issue, article, audio):
 
 
 if __name__ == '__main__':
-    parent = Path('/Users/macmini_ai-agent/shiyan-v2-85/reader/test')
-    parent.mkdir(exist_ok=True, parents=True)
-    with tempfile.TemporaryDirectory(dir=parent, prefix='browser-') as root:
-        env = dict(os.environ, SHIYAN_HOME=root, SHIYAN_GUARD='/usr/bin/true')
+    # Keep both HOME and SHIYAN_HOME in fresh, real 0700 directories.
+    parent = Path(tempfile.mkdtemp(prefix='shiyan-browser-home-', dir=os.path.realpath(tempfile.gettempdir())))
+    parent.chmod(0o700)
+    root_path = Path(tempfile.mkdtemp(prefix='browser-', dir=parent))
+    root_path.chmod(0o700)
+    try:
+        env = dict(os.environ, HOME=str(parent), SHIYAN_USER_HOME=str(parent),
+                   SHIYAN_HOME=str(root_path), SHIYAN_GUARD='/usr/bin/true')
         with subprocess.Popen(['node','fixture_v4_reader.mjs'], cwd=Path(__file__).parent,
                               env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as server:
             try:
                 fixture = json.loads(server.stdout.readline())
-                original = Path(root) / 'reader' / fixture.pop('original')
+                original = root_path / 'reader' / fixture.pop('original')
                 original.parent.mkdir(exist_ok=True)
                 with wave.open(str(original), 'wb') as wav:
                     wav.setparams((1, 1, 8000, 0, 'NONE', ''))
@@ -188,3 +192,6 @@ if __name__ == '__main__':
                     browser.close()
             finally:
                 server.stdin.close()
+    finally:
+        import shutil
+        shutil.rmtree(parent, ignore_errors=True)

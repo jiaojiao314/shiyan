@@ -8,10 +8,13 @@ import path from 'node:path'
 import {spawn,spawnSync} from 'node:child_process'
 import {atTime,interval} from './public/reader.js'
 
-const userHome=process.env.SHIYAN_USER_HOME||process.env.HOME
+const userHome=fs.realpathSync(process.env.SHIYAN_USER_HOME||process.env.HOME)
 const controlledRoot=path.join(userHome,'shiyan-v2-85')
 fs.mkdirSync(controlledRoot,{recursive:true,mode:0o700})
+fs.chmodSync(controlledRoot,0o700)
 const root=process.env.SHIYAN_HOME=fs.mkdtempSync(controlledRoot+'/accept-')
+process.env.SHIYAN_USER_HOME=userHome
+process.env.HOME=path.join(root,'reader','runtime')
 process.env.SHIYAN_GUARD='/usr/bin/true'
 const {dbOpen,home,now,key,hash,state,record,atomic}=await import('./db.mjs')
 const {ingest,lookup,watch,scan,destination}=await import('./ingest.mjs')
@@ -42,7 +45,8 @@ const file=root+'/note.md'
 const text='# 第一章\n\n中文芯片证据'
 write(file,text)
 const data=id=>JSON.parse(db.prepare('SELECT data FROM revision WHERE id=?').get(id).data)
-const cli=(cmd,...args)=>spawnSync('./run',[cmd,...args],{encoding:'utf8',env:process.env})
+const run=path.join(import.meta.dirname,'run')
+const cli=(cmd,...args)=>spawnSync(run,[cmd,...args],{cwd:import.meta.dirname,encoding:'utf8',env:process.env})
 const batch=(...rows)=>{
  write(root+'/batch',rows.map(x=>JSON.stringify(x)).join('\n'))
  const r=cli('receive',root+'/batch')
@@ -89,7 +93,7 @@ test('10 · 私有隔离验收',async t=>{
   assert.deepEqual(results[1],{...d,line:2,status:'duplicate'})
   for(const x of results.slice(2)){assert.equal(x.status,'rejected');assert.equal(x.revision,null)}
   assert.equal(lookup(db,C.event_id).revision,e.revision)
-  const q=spawnSync('./run',['lookup'],{input:C.event_id,encoding:'utf8'})
+  const q=spawnSync(run,['lookup'],{cwd:import.meta.dirname,input:C.event_id,encoding:'utf8',env:process.env})
   assert.equal(JSON.parse(q.stdout).revision,e.revision)
   assert.equal(db.prepare('SELECT count(*) n FROM event').get().n,3)
   assert.equal(data(c.revision).context.title,'受限卡')
@@ -265,12 +269,12 @@ test('10 · 私有隔离验收',async t=>{
   assert.match(itemHtml,/材料甲/)
   assert.match(itemHtml,/href="\/style\.css"/)
   // Spawn ./run serve twice on an isolated dir and confirm fixed root preview.url without random prefix.
-  const serveRoot=fs.mkdtempSync(fs.realpathSync(tmpdir())+'/serve-')
+  const serveRoot=fs.mkdtempSync(controlledRoot+'/serve-')
   try{
    const startOnce=async(fixedPort=0)=>{
     const urlFile=serveRoot+'/reader/preview.url'
     fs.rmSync(urlFile,{force:true})
-    const proc=spawn('./run',['serve'],{env:{...process.env,SHIYAN_HOME:serveRoot,PORT:String(fixedPort),SHIYAN_HOST:'127.0.0.1'},stdio:'ignore'})
+    const proc=spawn(run,['serve'],{cwd:import.meta.dirname,env:{...process.env,SHIYAN_HOME:serveRoot,PORT:String(fixedPort),SHIYAN_HOST:'127.0.0.1'},stdio:'ignore'})
     try{
      await wait(()=>fs.existsSync(urlFile))
      const url=fs.readFileSync(urlFile,'utf8').trim()

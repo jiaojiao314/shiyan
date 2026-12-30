@@ -10,7 +10,7 @@ import {getV3ItemInfoBySlug} from './v3_inbox.mjs'
 // Compile trusted templates only. The SQLite read transaction supplies the entire
 // page model, so a commit cannot mix old detail, new navigation or search data.
 async function compile(filename){
- const source=fs.readFileSync('src/'+filename+'.astro','utf8')
+ const source=fs.readFileSync(new URL('./src/'+filename+'.astro',import.meta.url),'utf8')
  const {code}=await transform(source,{filename:filename+'.astro',resolvePath:p=>p,internalURL:import.meta.resolve('astro/runtime/server/index.js')})
  return (await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))).default
 }
