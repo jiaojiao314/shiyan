@@ -111,8 +111,12 @@ def main():
     args = parser.parse_args()
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp).resolve() / "library"
-        env = dict(PATH=os.environ["PATH"], HOME=str(Path.home()), TMPDIR=tmp,
+        tmp = str(Path(tmp).resolve())
+        user_home = Path(tmp) / "home"
+        user_home.mkdir(mode=0o700)
+        root = Path(tmp) / "library"
+        root.mkdir(mode=0o700)
+        env = dict(PATH=os.environ["PATH"], HOME=str(user_home), TMPDIR=tmp,
                    SHIYAN_HOME=str(root), PORT="0")
         subprocess.run([CLI, "init"], env=env, check=True)
         server = subprocess.Popen([CLI, "start"], env=env)

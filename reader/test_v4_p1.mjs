@@ -1,15 +1,17 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
+import {fileURLToPath} from 'node:url'
 import path from 'node:path'
 import {randomBytes} from 'node:crypto'
 import {diffTokens} from './public/reader.js'
 
-const testBase='/Users/macmini_ai-agent/shiyan-v2-85/reader/test'
+const testBase=path.join(os.tmpdir(),'shiyan-reader-tests')
 fs.mkdirSync(testBase,{recursive:true,mode:0o700})
 const root=process.env.SHIYAN_HOME=fs.mkdtempSync(fs.realpathSync(testBase)+'/v4-p1-')
 process.env.SHIYAN_GUARD='/usr/bin/true'
-process.env.SHIYAN_CONVERT='/Users/macmini_ai-agent/orca/workspaces/shiyan-intel/shiyan-v2-capture/capture/convert'
+process.env.SHIYAN_CONVERT=fileURLToPath(new URL('../capture/convert', import.meta.url))
 process.env.PYTHONDONTWRITEBYTECODE='1'
 
 const {dbOpen,state,record,atomic,evaluateAnchorHealth}=await import('./db.mjs')
@@ -17,7 +19,7 @@ const {watch,scan}=await import('./ingest.mjs')
 const {server}=await import('./server.mjs')
 const {syncRevisionToEv}=await import('./v3_search.mjs')
 
-const sampleHtmlPath='/Users/macmini_ai-agent/shiyan-v2-85/capture/test/html/original.html'
+const sampleHtmlPath=fileURLToPath(new URL('../tests/fixtures/synthetic.html', import.meta.url))
 
 function hex64(){return randomBytes(32).toString('hex')}
 
@@ -444,7 +446,7 @@ test('拾研 v4 P1 全闭环验收（证据闭环 / 跨格式锚点与失效恢�
   assert.equal((await rBinHtml.json()).error_code,'FORMAT_MISMATCH')
 
   // 5d) Partial HTML (missing images) -> status='partial' with missing list -> replace with full HTML -> status='done'
-  assert.ok(fs.existsSync(sampleHtmlPath),'expected sample html in capture/test/html/original.html')
+  assert.ok(fs.existsSync(sampleHtmlPath),'expected repository synthetic HTML fixture')
   const fullHtml=fs.readFileSync(sampleHtmlPath,'utf8')
   const partialHtml=fullHtml.replace(/<img\b[^>]*>/gi,'<img src="missing-img.png">')
 

@@ -1,13 +1,15 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
+import {fileURLToPath} from 'node:url'
 import {randomBytes} from 'node:crypto'
 
-const testBase='/Users/macmini_ai-agent/shiyan-v2-85/reader/test'
+const testBase=path.join(os.tmpdir(),'shiyan-reader-tests')
 fs.mkdirSync(testBase,{recursive:true,mode:0o700})
 const root=process.env.SHIYAN_HOME=fs.mkdtempSync(fs.realpathSync(testBase)+'/v4-p0-')
 process.env.SHIYAN_GUARD='/usr/bin/true'
-process.env.SHIYAN_CONVERT='/Users/macmini_ai-agent/orca/workspaces/shiyan-intel/shiyan-v2-capture/capture/convert'
+process.env.SHIYAN_CONVERT=fileURLToPath(new URL('../capture/convert', import.meta.url))
 process.env.PYTHONDONTWRITEBYTECODE='1'
 
 const {dbOpen,key,record,atomic,state,computeBlockProgress,getIndexStatus}=await import('./db.mjs')

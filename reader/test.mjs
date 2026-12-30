@@ -53,8 +53,15 @@ const A={event_id:key(),source_key:'k',source_url:'https://example.org/article',
 const B={...A,event_id:key(),message:''}
 const C={event_id:key(),title:'受限卡',source_key:null,kind:'text',status:'pending',forwarded_at:null,message:null,source_label:null,reason:'受限'}
 let a,b,c,d,e,legacy
-const sampleDir=path.join(userHome,'shiyan-v2-85','capture','test')
-const sample=k=>sampleDir+'/'+k+'/original.'+k
+const fixtureRoot=path.resolve(new URL('../tests/fixtures/', import.meta.url).pathname)
+const sampleDir=process.env.SHIYAN_CAPTURE_FIXTURES||fixtureRoot
+const sample=k=>{
+ const candidate=path.join(sampleDir,k,'original.'+k)
+ if(fs.existsSync(candidate)) return candidate
+ const flat=path.join(sampleDir,'original.'+k)
+ if(fs.existsSync(flat)) return flat
+ throw new Error('missing synthetic fixture: '+k)
+}
 const wait=async fn=>{
  for(let i=0;i<600;i++){if(fn())return;await new Promise(resolve=>setTimeout(resolve,100))}
  assert.fail('接件超时')
