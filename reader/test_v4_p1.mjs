@@ -1,15 +1,17 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {randomBytes} from 'node:crypto'
 import {diffTokens} from './public/reader.js'
 
-const testBase='/Users/macmini_ai-agent/shiyan-v2-85/reader/test'
+const testBase=path.join(os.tmpdir(),'shiyan-reader-tests')
 fs.mkdirSync(testBase,{recursive:true,mode:0o700})
 const root=process.env.SHIYAN_HOME=fs.mkdtempSync(fs.realpathSync(testBase)+'/v4-p1-')
 process.env.SHIYAN_GUARD='/usr/bin/true'
-process.env.SHIYAN_CONVERT='/Users/macmini_ai-agent/orca/workspaces/shiyan-intel/shiyan-v2-capture/capture/convert'
+process.env.SHIYAN_CONVERT=fileURLToPath(new URL('../capture/convert', import.meta.url))
 process.env.PYTHONDONTWRITEBYTECODE='1'
 
 const {dbOpen,state,record,atomic,evaluateAnchorHealth}=await import('./db.mjs')
@@ -17,7 +19,7 @@ const {watch,scan}=await import('./ingest.mjs')
 const {server}=await import('./server.mjs')
 const {syncRevisionToEv}=await import('./v3_search.mjs')
 
-const sampleHtmlPath='/Users/macmini_ai-agent/shiyan-v2-85/capture/test/html/original.html'
+const sampleHtmlPath=process.env.SHIYAN_CAPTURE_FIXTURE_HTML||fileURLToPath(new URL('../tests/fixtures/html/original.html', import.meta.url))
 
 function hex64(){return randomBytes(32).toString('hex')}
 

@@ -14,15 +14,35 @@ if(cmd==='grant'){
  db.prepare('DELETE FROM grant_read WHERE issue=?').run(issue)
 }else if(cmd==='backup'){
  const dir=home+'/backup-'+key()
- fs.mkdirSync(dir+'/reader',{recursive:true})
- await backup(db,dir+'/reader/reader.sqlite')
- const snapshot=new DatabaseSync(dir+'/reader/reader.sqlite')
- snapshot.exec("DELETE FROM grant_read; DELETE FROM settings WHERE name='secret'; DELETE FROM job; DELETE FROM v3_device_token; DELETE FROM v3_ro_bot_token; DELETE FROM v3_inbox_job; PRAGMA wal_checkpoint(TRUNCATE)")
- snapshot.close()
- for(const name of ['reader/media']){
-  if(fs.existsSync(root+'/'+name))fs.cpSync(root+'/'+name,dir+'/'+name,{recursive:true,filter:p=>{const s=fs.lstatSync(p);return s.isDirectory()||s.isFile()&&s.nlink===1}})
+ const seal=dir+'/.shiyan-archive'
+ let sealTmp
+ try{
+  fs.mkdirSync(dir+'/reader',{recursive:true})
+  await backup(db,dir+'/reader/reader.sqlite')
+  const snapshot=new DatabaseSync(dir+'/reader/reader.sqlite')
+  try{
+   snapshot.exec("DELETE FROM grant_read; DELETE FROM settings WHERE name='secret'; DELETE FROM job; DELETE FROM v3_device_token; DELETE FROM v3_ro_bot_token; DELETE FROM v3_inbox_job; PRAGMA wal_checkpoint(TRUNCATE)")
+  }finally{
+   snapshot.close()
+  }
+  for(const name of ['reader/media']){
+   if(fs.existsSync(root+'/'+name))fs.cpSync(root+'/'+name,dir+'/'+name,{recursive:true,filter:p=>{const s=fs.lstatSync(p);return s.isDirectory()||s.isFile()&&s.nlink===1}})
+  }
+  // Publish the seal only after the SQLite snapshot and media copy both finish.
+  // A temporary sibling plus rename makes the marker appear atomically.
+  sealTmp=seal+'.'+key()+'.tmp'
+  fs.writeFileSync(sealTmp,'shiyan-archive-v1\n',{mode:0o600,flag:'wx'})
+  const sealFd=fs.openSync(sealTmp,'r')
+  try{fs.fsyncSync(sealFd)}finally{fs.closeSync(sealFd)}
+  fs.renameSync(sealTmp,seal)
+  sealTmp=undefined
+  console.log(dir)
+ }catch(error){
+  if(sealTmp)fs.rmSync(sealTmp,{force:true})
+  // Never leave a directory that could be mistaken for a restorable archive.
+  fs.rmSync(dir,{recursive:true,force:true})
+  throw error
  }
- console.log(dir)
 }else if(!cmd){
  const dir=home+'/export-'+key()
  fs.mkdirSync(dir)

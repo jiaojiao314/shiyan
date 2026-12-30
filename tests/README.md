@@ -96,3 +96,5 @@ Node 26.12.1 的预检输出如下。
 | 企微共用运行时及回归 | `df3e27d` | `622c8b6` |
 | 首轮 Node 22 验证说明 | `0eed9fa` | `df3e27d` |
 | 版本文件、统一预检与回归 | `cc8ac47` | `0eed9fa` |
+
+浏览器回归会在 `tests/reader_browser.py` 内创建权限为 0700 的临时 HOME 和 SHIYAN_HOME，目录由测试结束时自动清理。测试夹具来自仓库内 `tests/fixtures/`，不依赖历史机器路径或已有个人资料。

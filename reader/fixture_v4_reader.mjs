@@ -1,8 +1,15 @@
 // Synthetic records only. The browser test owns the temporary directory.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import path from 'node:path'
 const root=process.env.SHIYAN_HOME
-assert.match(root,/^\/Users\/macmini_ai-agent\/shiyan-v2-85\/reader\/test\/browser-[\w-]+$/)
+assert.ok(path.isAbsolute(root))
+const rootStat=fs.lstatSync(root)
+assert.equal(rootStat.isDirectory(),true)
+assert.equal(rootStat.mode & 0o077,0)
+assert.equal(fs.realpathSync(root),root)
+const userHome=fs.realpathSync(process.env.SHIYAN_USER_HOME||process.env.HOME)
+assert.equal(root.startsWith(userHome+path.sep),true)
 assert.deepEqual(fs.readdirSync(root),[])
 const {dbOpen,key,record,hash}=await import('./db.mjs')
 const {server}=await import('./server.mjs')

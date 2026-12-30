@@ -1,18 +1,20 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {randomBytes} from 'node:crypto'
 import {spawnSync,execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 
 const execFileAsync=promisify(execFile)
 
-const testBase='/Users/macmini_ai-agent/shiyan-v2-85/reader/test'
+const testBase=path.join(os.tmpdir(),'shiyan-reader-tests')
 fs.mkdirSync(testBase,{recursive:true,mode:0o700})
 const root=process.env.SHIYAN_HOME=fs.mkdtempSync(fs.realpathSync(testBase)+'/v3-p0-int-')
 process.env.SHIYAN_GUARD='/usr/bin/true'
-process.env.SHIYAN_CONVERT='/Users/macmini_ai-agent/orca/workspaces/shiyan-intel/shiyan-v2-capture/capture/convert'
+process.env.SHIYAN_CONVERT=fileURLToPath(new URL('../capture/convert', import.meta.url))
 process.env.PYTHONDONTWRITEBYTECODE='1'
 
 const {dbOpen,home,key,record,atomic,searchBackfill}=await import('./db.mjs')
@@ -394,7 +396,7 @@ test('拾研 v3 P0 全链路合流集成验收（A + B + Ego Lite + 公开链 + 
   const pdfDir=fs.mkdtempSync(path.join(root,'fresh-scan-pdf-'))
   try{
    // Generate a real 2-page scanned image-only PDF using .capture/pd (-IB)
-   const pdPy='/Users/macmini_ai-agent/shiyan-v2-81/.capture/pd/bin/python'
+   const pdPy=process.env.PD_PYTHON||'python3.11'
    const genScript=`
 import os, sys
 import pymupdf as pdf
@@ -435,6 +437,7 @@ doc.close()
    // Run isolated subprocess against brand-new empty freshRoot without ever invoking capture/convert
    const subScript=`
 import fs from 'node:fs'
+import os from 'node:os'
 import {dbOpen} from './db.mjs'
 import {server} from './server.mjs'
 import {createDeviceToken} from './v3_inbox.mjs'

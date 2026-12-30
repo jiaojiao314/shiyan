@@ -15,7 +15,7 @@ import {
 
 export const MAX_LINE_BYTES = 8192
 export const DEFAULT_PROD_DB =
-  '/Users/macmini_ai-agent/shiyan-v2-85/ops/production-2193d8090faf/reader/reader.sqlite'
+  process.env.SHIYAN_PROD_DB || path.join(process.env.SHIYAN_HOME || process.cwd(), 'reader', 'reader.sqlite')
 export const ALLOWED_METHODS = new Set(['search', 'get_evidence', 'get_judgment'])
 const SPOOF_KEYS = new Set(['bot_id', 'bot', 'role', 'as_bot', 'db', 'db_path', 'sql'])
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true })

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import {fileURLToPath} from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 
 import {
@@ -885,7 +886,7 @@ test('回归 4: D1 字段 ID 规范（H / L001 / FIG_<image_id>）、d3-10 固�
 
   // ./run backup 必须清理 v3_device_token、v3_ro_bot_token 与 v3_inbox_job
   const { execFileSync } = await import('node:child_process')
-  const testBase = '/Users/macmini_ai-agent/shiyan-v2-85/reader/test'
+  const testBase = path.join(os.tmpdir(),'shiyan-reader-tests')
   fs.mkdirSync(testBase, { recursive: true })
   const tmpHome = fs.mkdtempSync(path.join(testBase, 'pack-d-backup-'))
   try {

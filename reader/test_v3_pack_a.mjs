@@ -1,19 +1,21 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import http from 'node:http'
 import path from 'node:path'
+import {fileURLToPath} from 'node:url'
 import zlib from 'node:zlib'
 import {randomBytes} from 'node:crypto'
 import {spawnSync,execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 const execFileAsync=promisify(execFile)
 
-const testBase='/Users/macmini_ai-agent/shiyan-v2-85/reader/test'
+const testBase=path.join(os.tmpdir(),'shiyan-reader-tests')
 fs.mkdirSync(testBase,{recursive:true,mode:0o700})
 const root=process.env.SHIYAN_HOME=fs.mkdtempSync(fs.realpathSync(testBase)+'/v3-pack-a-')
 process.env.SHIYAN_GUARD='/usr/bin/true'
-process.env.SHIYAN_CONVERT='/Users/macmini_ai-agent/orca/workspaces/shiyan-intel/shiyan-v2-capture/capture/convert'
+process.env.SHIYAN_CONVERT=fileURLToPath(new URL('../capture/convert', import.meta.url))
 process.env.PYTHONDONTWRITEBYTECODE='1'
 
 const {dbOpen,home,key,record,atomic}=await import('./db.mjs')
@@ -73,7 +75,7 @@ const VALID_MP4_STUB=Buffer.concat([
  Buffer.from('synthetic-authorized-20s-video-payload'),
 ])
 
-const PD_PYTHON='/Users/macmini_ai-agent/shiyan-v2-81/.capture/pd/bin/python'
+const PD_PYTHON=process.env.PD_PYTHON||'python3.11'
 function generatePdfFixtures(dir){
  const script=`
 import sys, os

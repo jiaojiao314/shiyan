@@ -76,8 +76,14 @@ function note(item,date,label,original){
  const references=[]
  const parts=essay?[text(item.lead)]:['抖音收藏精读 · '+date+' · '+label,
   '作者：'+text(item.author)+(item.content_format?' · '+text(item.content_format):''),
-  ...(item.original?['## 作者原意',text(item.summary),'## 与我的关系',text(item.relation),
-   '## 应用建议',text(item.application),'## 依据与缺口',text(item.limits),'## 精读']: [text(item.summary)]),
+  ...(item.original?['## 作者原意',(()=>{
+   const summary=text(item.summary)
+   return /^ {0,3}(?:```|~~~)/.test(summary)?'原始标记：'+summary:summary
+  })(),'## 与我的关系',text(item.relation),
+   '## 应用建议',text(item.application),'## 依据与缺口',text(item.limits),'## 精读']: [(()=>{
+    const summary=text(item.summary)
+    return /^ {0,3}(?:```|~~~)/.test(summary)?'原始标记：'+summary:summary
+   })()]),
   '阅读依据：'+text(item.basis)]
  check(Array.isArray(item.sections)&&item.sections.length)
  for(const s of item.sections){

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import {execFile} from 'node:child_process'
@@ -9,7 +10,7 @@ import {fileURLToPath} from 'node:url'
 
 const execFileAsync=promisify(execFile)
 const __dirname=path.dirname(fileURLToPath(import.meta.url))
-const TEST_BASE='/Users/macmini_ai-agent/shiyan-v2-85/reader/test'
+const TEST_BASE=path.join(os.tmpdir(),'shiyan-reader-tests')
 fs.mkdirSync(TEST_BASE,{recursive:true})
 const TEST_ROOT=fs.mkdtempSync(path.join(TEST_BASE,'p1-int-'))
 process.env.SHIYAN_HOME=TEST_ROOT
