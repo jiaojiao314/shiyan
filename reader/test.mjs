@@ -55,13 +55,7 @@ const C={event_id:key(),title:'受限卡',source_key:null,kind:'text',status:'pe
 let a,b,c,d,e,legacy
 const fixtureRoot=path.resolve(new URL('../tests/fixtures/', import.meta.url).pathname)
 const sampleDir=process.env.SHIYAN_CAPTURE_FIXTURES||fixtureRoot
-const sample=k=>{
- const candidate=path.join(sampleDir,k,'original.'+k)
- if(fs.existsSync(candidate)) return candidate
- const flat=path.join(sampleDir,'original.'+k)
- if(fs.existsSync(flat)) return flat
- throw new Error('missing synthetic fixture: '+k)
-}
+const sample=k=>{ const candidates=[path.join(sampleDir,k,'original.'+k),path.join(sampleDir,'original.'+k)]; const found=candidates.find(fs.existsSync); if(!found) throw new Error('missing fixture: '+k); return found }
 const wait=async fn=>{
  for(let i=0;i<600;i++){if(fn())return;await new Promise(resolve=>setTimeout(resolve,100))}
  assert.fail('接件超时')

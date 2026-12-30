@@ -2,8 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
-import {fileURLToPath} from 'node:url'
 import path from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {randomBytes} from 'node:crypto'
 import {diffTokens} from './public/reader.js'
 
@@ -19,7 +19,7 @@ const {watch,scan}=await import('./ingest.mjs')
 const {server}=await import('./server.mjs')
 const {syncRevisionToEv}=await import('./v3_search.mjs')
 
-const sampleHtmlPath=fileURLToPath(new URL('../tests/fixtures/synthetic.html', import.meta.url))
+const sampleHtmlPath=process.env.SHIYAN_CAPTURE_FIXTURE_HTML||fileURLToPath(new URL('../tests/fixtures/html/original.html', import.meta.url))
 
 function hex64(){return randomBytes(32).toString('hex')}
 
@@ -446,7 +446,7 @@ test('拾研 v4 P1 全闭环验收（证据闭环 / 跨格式锚点与失效恢�
   assert.equal((await rBinHtml.json()).error_code,'FORMAT_MISMATCH')
 
   // 5d) Partial HTML (missing images) -> status='partial' with missing list -> replace with full HTML -> status='done'
-  assert.ok(fs.existsSync(sampleHtmlPath),'expected repository synthetic HTML fixture')
+  assert.ok(fs.existsSync(sampleHtmlPath),'expected sample html in capture/test/html/original.html')
   const fullHtml=fs.readFileSync(sampleHtmlPath,'utf8')
   const partialHtml=fullHtml.replace(/<img\b[^>]*>/gi,'<img src="missing-img.png">')
 

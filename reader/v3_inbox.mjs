@@ -827,7 +827,7 @@ async function extractHtmlArticle(html,{baseUrl,fetcher,resolver}){
 }
 
 // Run PyMuPDF (-IB) + macOS Vision OCR fallback for scanned PDF pages
-const PD_PYTHON='/Users/macmini_ai-agent/shiyan-v2-81/.capture/pd/bin/python'
+const PD_PYTHON=process.env.PD_PYTHON||'python3'
 const VISION_SWIFT=new URL('./vision_ocr.swift',import.meta.url).pathname
 
 function runVisionOcr(imagePath){

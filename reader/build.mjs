@@ -4,6 +4,7 @@ import path from 'node:path'
 import {createHash} from 'node:crypto'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
+import {fileURLToPath} from 'node:url'
 import {parse,serialize} from 'parse5'
 import {home,key,hash,check} from './db.mjs'
 export const drop=home+'/Drop-in'
@@ -71,7 +72,7 @@ export function store(src,ext,bytes){
 export async function convert(input,sha){
  // The old adjacent shiyan-v2-capture tree is gone. Production and isolated
  // runs must provide the audited shared converter explicitly.
- const command=process.env.SHIYAN_CONVERT||'/Users/macmini_ai-agent/orca/projects/shiyan-share/capture/convert'
+ const command=process.env.SHIYAN_CONVERT||fileURLToPath(new URL('../capture/convert',import.meta.url))
  const dir=folder(home+'/runtime/'+key())
  try{
   const env={...process.env,SHIYAN_NODE:process.env.SHIYAN_NODE||process.execPath}
